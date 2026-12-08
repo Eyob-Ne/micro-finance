@@ -202,32 +202,7 @@ export default function AdminDashboard() {
           )}
         </div>
 
-        {/* Quick actions */}
-        <div className="rounded-3xl border border-slate-200/70 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-slate-900">Quick actions</h2>
-          <p className="mb-5 text-sm text-slate-500">Jump to common tasks</p>
-          <div className="space-y-3">
-            {ACTIONS.map(({ to, label, hint, icon: Icon, tone }) => {
-              const t = TONES[tone];
-              return (
-                <Link
-                  key={to}
-                  to={to}
-                  className="group flex items-center gap-3 rounded-2xl border border-slate-100 p-3 transition duration-200 hover:-translate-y-0.5 hover:border-slate-200 hover:bg-slate-50 hover:shadow-md"
-                >
-                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${t.tile} text-white shadow-md ${t.glow}`}>
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-slate-800">{label}</span>
-                    <span className="block truncate text-xs text-slate-500">{hint}</span>
-                  </span>
-                  <ArrowUpRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-slate-700" />
-                </Link>
-              );
-            })}
-          </div>
-        </div>
+       
       </section>
     </div>
   );
