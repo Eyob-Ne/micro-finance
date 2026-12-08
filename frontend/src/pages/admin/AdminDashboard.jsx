@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import './AdminDashboard.css';
 import {
   Users,
   Wallet,
@@ -110,7 +111,7 @@ export default function AdminDashboard() {
   const firstName = (user?.full_name || user?.email || 'Admin').split(' ')[0];
 
   return (
-    <div className="space-y-6">
+  <div className="admin-dashboard space-y-6">
       {/* Welcome banner */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-600 p-6 text-white shadow-xl sm:p-8">
         <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-amber-400/25 blur-3xl" />
