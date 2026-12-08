@@ -11,11 +11,9 @@ export default function useAdminDashboard() {
     setIsLoading(true);
 
     try {
-      const { data: responseData } = await api.get(
-        '/reports/dashboard'
-      );
+      const { data } = await api.get('/reports/dashboard');
 
-      setDashboardStats(responseData || {});
+      setDashboardStats(data || {});
     } catch (error) {
       console.error(
         'DASHBOARD ERROR:',

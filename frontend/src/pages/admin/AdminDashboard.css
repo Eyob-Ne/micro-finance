@@ -1,86 +1,103 @@
 
-/* =====================================
-   DMMS ADMIN DASHBOARD - UI ENHANCEMENT
-   Visual improvements only
-===================================== */
+/* =========================================
+   DMMS ADMIN DASHBOARD
+   Visual enhancement only
+========================================= */
 
 .admin-dashboard {
-  animation: dashboardFadeIn 0.5s ease-out;
+  width: 100%;
+  animation: dashboardFadeIn 0.45s ease-out;
   color: #172b2a;
 }
 
+/* Page entrance animation */
 @keyframes dashboardFadeIn {
   from {
     opacity: 0;
     transform: translateY(12px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
   }
 }
 
-/* Welcome banner */
+/* =========================================
+   WELCOME BANNER
+========================================= */
+
 .admin-dashboard > section:first-child {
-  position: relative;
-  border: 1px solid rgba(255,255,255,0.15);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 18px 45px rgba(6, 78, 59, 0.18);
-  transition: all 0.3s ease;
+  transition: box-shadow 0.3s ease;
 }
 
 .admin-dashboard > section:first-child:hover {
   box-shadow: 0 22px 55px rgba(6, 78, 59, 0.25);
 }
 
-/* Statistics cards */
+/* =========================================
+   STATISTICS CARDS
+========================================= */
+
 .admin-dashboard > section:nth-child(2) > div {
   border-radius: 20px;
-  transition: transform 0.25s ease,
-              box-shadow 0.25s ease,
-              border-color 0.25s ease;
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
 }
 
 .admin-dashboard > section:nth-child(2) > div:hover {
-  transform: translateY(-6px);
+  transform: translateY(-5px);
   border-color: #a7f3d0;
   box-shadow: 0 15px 30px rgba(15, 23, 42, 0.09);
 }
 
-/* Financial summary */
+/* =========================================
+   FINANCIAL SUMMARY
+========================================= */
+
 .admin-dashboard > section:nth-child(3) > div {
-  border-radius: 24px;
-  box-shadow: 0 5px 20px rgba(15, 23, 42, 0.04);
   transition: box-shadow 0.3s ease;
 }
 
 .admin-dashboard > section:nth-child(3) > div:hover {
-  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.07);
 }
 
 /* Financial tiles */
-.admin-dashboard .grid > div {
-  transition: transform 0.25s ease,
-              box-shadow 0.25s ease;
+.admin-dashboard > section:nth-child(3) > div:first-child .grid > div {
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
-.admin-dashboard .grid > div:hover {
+.admin-dashboard > section:nth-child(3) > div:first-child .grid > div:hover {
   transform: translateY(-3px);
   box-shadow: 0 10px 22px rgba(15, 23, 42, 0.07);
 }
 
-/* Headings */
-.admin-dashboard h2 {
-  letter-spacing: -0.4px;
+/* =========================================
+   QUICK ACTIONS
+========================================= */
+
+.admin-dashboard a.group {
+  transition: all 0.25s ease;
 }
 
-.admin-dashboard h3 {
-  letter-spacing: -1px;
+.admin-dashboard a.group:hover {
+  transform: translateX(3px);
 }
 
-/* Buttons */
+/* =========================================
+   BUTTONS AND LINKS
+========================================= */
+
 .admin-dashboard button,
 .admin-dashboard a {
-  transition: all 0.25s ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .admin-dashboard button:focus-visible,
@@ -89,7 +106,10 @@
   outline-offset: 3px;
 }
 
-/* Loading skeleton */
+/* =========================================
+   LOADING ANIMATION
+========================================= */
+
 .admin-dashboard .animate-pulse {
   background: linear-gradient(
     90deg,
@@ -97,16 +117,25 @@
     #f8fafc 50%,
     #e2e8f0 75%
   );
+
   background-size: 200% 100%;
   animation: skeletonLoading 1.5s infinite;
 }
 
 @keyframes skeletonLoading {
-  from { background-position: 100% 0; }
-  to { background-position: -100% 0; }
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
 }
 
-/* Overdue loan alert */
+/* =========================================
+   OVERDUE LOAN ALERT
+========================================= */
+
 .admin-dashboard .border-rose-200 {
   transition: all 0.3s ease;
 }
@@ -116,12 +145,10 @@
   box-shadow: 0 8px 24px rgba(225, 29, 72, 0.09);
 }
 
-/* Repayment progress */
-.admin-dashboard .rounded-full > div {
-  transition: width 0.8s ease-in-out;
-}
+/* =========================================
+   RESPONSIVE DESIGN
+========================================= */
 
-/* Responsive design */
 @media (max-width: 768px) {
   .admin-dashboard > section:first-child {
     border-radius: 22px;
@@ -137,6 +164,7 @@
   }
 }
 
+/* Accessibility */
 @media (prefers-reduced-motion: reduce) {
   .admin-dashboard *,
   .admin-dashboard *::before,
