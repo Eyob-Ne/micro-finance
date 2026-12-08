@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import useAdminDashboard from '../../hooks/useAdminDashboard.js';
 import { Link } from 'react-router-dom';
 import './AdminDashboard.css';
 import {
@@ -13,8 +13,7 @@ import {
   UserCog,
   PiggyBank,
 } from 'lucide-react';
-import api from '../../api/axios.js';
-import toast from 'react-hot-toast';
+import './AdminDashboard.css';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 const TONES = {
@@ -78,24 +77,67 @@ function MoneyTile({ label, value, icon: Icon, tone, loading }) {
 }
 
 export default function AdminDashboard() {
-  const auth = useAuth();
-  const user = auth?.user;
+  export default function AdminDashboard() {
+  const { user } = useAuth();
 
-  const [stats, setStats] = useState({});
-  const [loading, setLoading] = useState(true);
+  const {
+    dashboardStats,
+    isLoading,
+    refreshDashboard,
+  } = useAdminDashboard();
 
-  const fetchStats = async () => {
-    setLoading(true);
-    try {
-      const { data } = await api.get('/reports/dashboard');
-      setStats(data || {});
-    } catch (error) {
-      console.error('DASHBOARD ERROR:', error.response?.data || error);
-      toast.error('Failed to load dashboard statistics');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const formatMoney = (amount) =>
+    `ETB ${Number(amount || 0).toLocaleString()}`;
+
+  const formatNumber = (value) =>
+    Number(value || 0).toLocaleString();
+
+  const {
+    total_disbursed_amount = 0,
+    total_repayments_collected = 0,
+    total_savings_balance = 0,
+    total_clients = 0,
+    active_clients = 0,
+    active_loans_count = 0,
+    overdue_loans_count = 0,
+    total_overdue_amount = 0,
+  } = dashboardStats;
+
+  const repaymentPercentage =
+    Number(total_disbursed_amount) > 0
+      ? Math.min(
+          100,
+          Math.round(
+            (Number(total_repayments_collected) /
+              Number(total_disbursed_amount)) * 100
+          )
+        )
+      : 0;
+
+  const firstName = (
+    user?.full_name || user?.email || 'Admin'
+  ).split(' ')[0];
+
+  // Keep your existing JSX below.
+}
+  // const auth = useAuth();
+  // const user = auth?.user;
+
+  // const [stats, setStats] = useState({});
+  // const [loading, setLoading] = useState(true);
+
+  // const fetchStats = async () => {
+  //   setLoading(true);
+  //   try {
+  //     const { data } = await api.get('/reports/dashboard');
+  //     setStats(data || {});
+  //   } catch (error) {
+  //     console.error('DASHBOARD ERROR:', error.response?.data || error);
+  //     toast.error('Failed to load dashboard statistics');
+  //   } finally {
+  //     setLoading(false);
+  //   }
+   };
 
   useEffect(() => {
     fetchStats();
