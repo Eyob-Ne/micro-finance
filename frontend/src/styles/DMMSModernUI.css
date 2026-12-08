@@ -1,0 +1,126 @@
+
+/* ==========================================
+   DIGITAL MICROFINANCE MANAGEMENT SYSTEM
+   GLOBAL MODERN UI
+========================================== */
+
+:root {
+  color-scheme: light;
+
+  --dmms-emerald: #047857;
+  --dmms-emerald-dark: #064e3b;
+  --dmms-gold: #fbbf24;
+
+  --dmms-surface: #ffffff;
+  --dmms-border: #e5e7eb;
+
+  --dmms-background: #f5f7f6;
+  --dmms-text: #17211d;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--dmms-background);
+  color: var(--dmms-text);
+
+  font-feature-settings:
+    "cv02",
+    "cv03",
+    "cv04",
+    "cv11";
+
+  text-rendering: optimizeLegibility;
+}
+
+/* Text selection */
+
+::selection {
+  background: rgba(16, 185, 129, 0.18);
+  color: var(--dmms-emerald-dark);
+}
+
+/* Modern scrollbar */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #a7c7b8 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #b8cec3;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #7da995;
+  background-clip: padding-box;
+}
+
+/* Interactive elements */
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgba(16, 185, 129, 0.28);
+  outline-offset: 2px;
+}
+
+/* Smooth interactions */
+
+button,
+a {
+  transition-duration: 180ms;
+}
+
+/* Main application background */
+
+main {
+  background:
+    radial-gradient(
+      ellipse at 90% 0%,
+      rgba(16, 185, 129, 0.045),
+      transparent 34%
+    ),
+    var(--dmms-background);
+}
+
+/* Accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

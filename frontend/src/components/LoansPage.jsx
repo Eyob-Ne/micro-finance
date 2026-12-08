@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import './LoansPage.css';
 import {
   Plus,
   Search,
@@ -326,7 +327,7 @@ export default function LoansPage() {
   const canDisburse = user?.role === 'admin' || user?.role === 'cashier';
 
   return (
-    <div className="space-y-6">
+   <div className="loans-page space-y-6">
       <style>{`
         @keyframes loans-pop { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
         @keyframes loans-fade { from { opacity: 0; } to { opacity: 1; } }
