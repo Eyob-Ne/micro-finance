@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { isValidEmail } from '../utils/validators.js';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 
 export default function Login() {
   const { login } = useAuth();
@@ -50,13 +51,13 @@ export default function Login() {
   };
 
   const inputClass =
-    'peer block w-full rounded-2xl border-2 border-slate-100 bg-slate-50 py-3.5 pl-14 text-[15px] font-medium text-slate-900 placeholder-slate-400 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15';
+    'peer block w-full rounded-2xl border-2 border-slate-100 bg-slate-50 py-3.5 pl-14 text-[15px] font-medium text-slate-900 placeholder-slate-400 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/15 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-emerald-500 dark:focus:bg-slate-800';
 
   const iconChip =
-    'pointer-events-none absolute left-2.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl bg-white text-slate-400 shadow-sm ring-1 ring-slate-200 transition peer-focus:bg-gradient-to-br peer-focus:from-emerald-500 peer-focus:to-teal-600 peer-focus:text-white peer-focus:ring-transparent peer-focus:shadow-emerald-500/30';
+    'pointer-events-none absolute left-2.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl bg-white text-slate-400 shadow-sm ring-1 ring-slate-200 transition peer-focus:bg-gradient-to-br peer-focus:from-emerald-500 peer-focus:to-teal-600 peer-focus:text-white peer-focus:ring-transparent peer-focus:shadow-emerald-500/30 dark:bg-slate-700 dark:text-slate-300 dark:ring-slate-600';
 
   return (
-    <div className="dmms-login relative flex min-h-screen items-center justify-center overflow-hidden bg-white px-4 py-12">
+    <div className="dmms-login relative flex min-h-screen items-center justify-center overflow-hidden bg-white px-4 py-12 dark:bg-slate-950">
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap');
         .dmms-login { font-family: 'Figtree', ui-sans-serif, system-ui, sans-serif; }
@@ -77,32 +78,35 @@ export default function Login() {
         }
       `}</style>
 
-      {/* back link */}
+      {/* back link & theme toggle */}
       <Link
         to="/"
-        className="absolute left-4 top-4 z-10 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm backdrop-blur transition hover:bg-white hover:text-emerald-700 sm:left-8 sm:top-8"
+        className="absolute left-4 top-4 z-10 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm backdrop-blur transition hover:bg-white hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:bg-slate-800 sm:left-8 sm:top-8"
       >
         <ArrowLeft className="h-4 w-4" /> Home
       </Link>
+      <div className="absolute right-4 top-4 z-10 sm:right-8 sm:top-8">
+        <ThemeToggle className="!rounded-full" />
+      </div>
 
       {/* ───────── Card ───────── */}
       <div className="lg-rise relative w-full max-w-md">
         {/* gradient border */}
         <div className="rounded-[2rem] bg-gradient-to-br from-amber-300 via-emerald-300 to-teal-400 p-[2px] shadow-[0_25px_70px_-15px_rgba(6,78,59,0.30),0_8px_24px_-8px_rgba(15,23,42,0.12)]">
-          <div className="relative rounded-[calc(2rem-2px)] bg-white px-7 pb-8 pt-16 sm:px-10">
+          <div className="relative rounded-[calc(2rem-2px)] bg-white px-7 pb-8 pt-16 dark:bg-slate-900 sm:px-10">
             {/* floating logo badge */}
             <div className="absolute -top-10 left-1/2 -translate-x-1/2">
               <div className="relative flex h-20 w-20 items-center justify-center">
                 <div className="lg-ring absolute inset-0 rounded-full bg-[conic-gradient(from_0deg,#fbbf24,#34d399,#2dd4bf,#fbbf24)] opacity-90 blur-[2px]" />
-                <div className="relative flex h-[4.25rem] w-[4.25rem] items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-amber-500 shadow-xl shadow-amber-500/40 ring-4 ring-white">
+                <div className="relative flex h-[4.25rem] w-[4.25rem] items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-amber-500 shadow-xl shadow-amber-500/40 ring-4 ring-white dark:ring-slate-900">
                   <Building2 className="h-8 w-8 text-emerald-950" />
                 </div>
               </div>
             </div>
 
             <div className="text-center">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-600">DMMS</p>
-              <h1 className="font-display mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400">DMMS</p>
+              <h1 className="font-display mt-2 text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
                 Welcome{' '}
                 <span className="bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-700 bg-clip-text text-transparent">
                   back
@@ -191,8 +195,8 @@ export default function Login() {
               </button>
             </form>
 
-            <div className="mt-7 flex items-center justify-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+            <div className="mt-7 flex items-center justify-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               Staff access only. Need an account? Contact your administrator.
             </div>
           </div>

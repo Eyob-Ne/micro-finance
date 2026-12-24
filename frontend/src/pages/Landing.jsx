@@ -23,6 +23,7 @@ import {
   Clock,
   Sparkles,
 } from 'lucide-react';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 
 /* ───────────────────────── Content ───────────────────────── */
 
@@ -277,7 +278,7 @@ export default function Landing() {
   };
 
   return (
-    <div className="lp-root min-h-screen overflow-x-hidden bg-[#FBF8F1] text-[#0B2B20]">
+    <div className="lp-root min-h-screen overflow-x-hidden bg-[#FBF8F1] text-[#0B2B20] transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100">
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap');
         .lp-root { font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif; }
@@ -304,13 +305,13 @@ export default function Landing() {
 
       {/* ───────── Floating nav ───────── */}
       <header className="fixed inset-x-0 top-4 z-50 px-4">
-        <div className="mx-auto max-w-5xl rounded-full border border-[#0B2B20]/10 bg-[#FBF8F1]/85 shadow-lg shadow-[#0B2B20]/5 backdrop-blur-xl">
+        <div className="mx-auto max-w-5xl rounded-full border border-[#0B2B20]/10 bg-[#FBF8F1]/85 shadow-lg shadow-[#0B2B20]/5 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90 dark:shadow-black/40">
           <div className="flex h-14 items-center justify-between pl-4 pr-2 sm:pl-5">
             <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0B2B20]">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0B2B20] dark:bg-emerald-600">
                 <Building2 className="h-4 w-4 text-[#F5C84B]" />
               </span>
-              <span className="font-display text-xl font-bold">DMMS</span>
+              <span className="font-display text-xl font-bold dark:text-white">DMMS</span>
             </button>
 
             <nav className="hidden items-center gap-1 md:flex">
@@ -318,24 +319,25 @@ export default function Landing() {
                 <button
                   key={n.id}
                   onClick={() => go(n.id)}
-                  className="rounded-full px-4 py-2 text-sm font-semibold text-[#0B2B20]/70 transition hover:bg-[#0B2B20]/5 hover:text-[#0B2B20]"
+                  className="rounded-full px-4 py-2 text-sm font-semibold text-[#0B2B20]/70 transition hover:bg-[#0B2B20]/5 hover:text-[#0B2B20] dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                 >
                   {n.label}
                 </button>
               ))}
             </nav>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
+              <ThemeToggle className="!rounded-full !p-2" />
               <Link
                 to="/login"
-                className="inline-flex items-center gap-2 rounded-full bg-[#0B2B20] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#0F3D2D]"
+                className="inline-flex items-center gap-2 rounded-full bg-[#0B2B20] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#0F3D2D] dark:bg-emerald-600 dark:hover:bg-emerald-500"
               >
                 Sign in <ArrowUpRight className="h-4 w-4" />
               </Link>
               <button
                 onClick={() => setMenuOpen((o) => !o)}
                 aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-                className="rounded-full p-2.5 text-[#0B2B20] transition hover:bg-[#0B2B20]/5 md:hidden"
+                className="rounded-full p-2.5 text-[#0B2B20] transition hover:bg-[#0B2B20]/5 dark:text-slate-200 dark:hover:bg-slate-800 md:hidden"
               >
                 {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </button>
@@ -343,12 +345,12 @@ export default function Landing() {
           </div>
 
           {menuOpen && (
-            <div className="space-y-1 border-t border-[#0B2B20]/10 p-3 md:hidden">
+            <div className="space-y-1 border-t border-[#0B2B20]/10 p-3 dark:border-slate-800 md:hidden">
               {NAV.map((n) => (
                 <button
                   key={n.id}
                   onClick={() => go(n.id)}
-                  className="block w-full rounded-2xl px-4 py-3 text-left text-sm font-semibold hover:bg-[#0B2B20]/5"
+                  className="block w-full rounded-2xl px-4 py-3 text-left text-sm font-semibold hover:bg-[#0B2B20]/5 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   {n.label}
                 </button>
@@ -385,7 +387,7 @@ export default function Landing() {
               </span>
             </h1>
 
-            <p className="mt-8 max-w-xl text-lg leading-relaxed text-[#0B2B20]/70">
+            <p className="mt-8 max-w-xl text-lg leading-relaxed text-[#0B2B20]/70 dark:text-slate-300">
               Clients, loans, repayments and savings in one clean workspace. Every team member sees the tools for their
               role and nothing else.
             </p>
@@ -393,7 +395,7 @@ export default function Landing() {
             <div className="mt-10 flex flex-col gap-3 sm:flex-row">
               <Link
                 to="/login"
-                className="group inline-flex items-center justify-center gap-3 rounded-full bg-[#0B2B20] py-4 pl-8 pr-3 text-base font-bold text-white shadow-xl shadow-[#0B2B20]/20 transition hover:-translate-y-0.5 hover:bg-[#0F3D2D]"
+                className="group inline-flex items-center justify-center gap-3 rounded-full bg-[#0B2B20] py-4 pl-8 pr-3 text-base font-bold text-white shadow-xl shadow-[#0B2B20]/20 transition hover:-translate-y-0.5 hover:bg-[#0F3D2D] dark:bg-emerald-600 dark:hover:bg-emerald-500"
               >
                 Sign in to your account
                 <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F5C84B] text-[#0B2B20] transition group-hover:rotate-45">
@@ -402,13 +404,13 @@ export default function Landing() {
               </Link>
               <button
                 onClick={() => go('calculator')}
-                className="inline-flex items-center justify-center gap-2 rounded-full border-2 border-[#0B2B20]/15 px-8 py-4 text-base font-bold transition hover:border-[#0B2B20] hover:bg-white"
+                className="inline-flex items-center justify-center gap-2 rounded-full border-2 border-[#0B2B20]/15 px-8 py-4 text-base font-bold transition hover:border-[#0B2B20] hover:bg-white dark:border-slate-700 dark:text-slate-100 dark:hover:border-emerald-400 dark:hover:bg-slate-900"
               >
                 <Calculator className="h-5 w-5" /> Try the loan calculator
               </button>
             </div>
 
-            <div className="mt-10 flex flex-wrap gap-x-7 gap-y-3 text-sm font-semibold text-[#0B2B20]/70">
+            <div className="mt-10 flex flex-wrap gap-x-7 gap-y-3 text-sm font-semibold text-[#0B2B20]/70 dark:text-slate-300">
               {['Role-based access', 'KYC storage', 'Live reports'].map((t) => (
                 <span key={t} className="inline-flex items-center gap-2">
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#0B2B20] text-[#F5C84B]">
@@ -538,11 +540,11 @@ export default function Landing() {
 
             {/* Loans */}
             <Reveal delay={80} className="md:col-span-3">
-              <div className="relative h-full overflow-hidden rounded-[2rem] bg-[#F5C84B] p-8">
+              <div className="relative h-full overflow-hidden rounded-[2rem] bg-[#F5C84B] p-8 text-[#0B2B20]">
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0B2B20] text-[#F5C84B]">
                   <Wallet className="h-6 w-6" />
                 </span>
-                <h3 className="font-display mt-6 text-2xl font-semibold">Loans and products</h3>
+                <h3 className="font-display mt-6 text-2xl font-semibold text-[#0B2B20]">Loans and products</h3>
                 <p className="mt-3 max-w-sm leading-relaxed text-[#0B2B20]/75">
                   Flat or declining interest, penalty and grace rules, and a clear path from application to disbursement.
                 </p>
@@ -563,12 +565,12 @@ export default function Landing() {
 
             {/* Repayments */}
             <Reveal className="md:col-span-2">
-              <div className="h-full rounded-[2rem] border border-[#0B2B20]/10 bg-white p-7">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
+              <div className="h-full rounded-[2rem] border border-[#0B2B20]/10 bg-white p-7 dark:border-slate-800 dark:bg-slate-900">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 dark:bg-rose-950 dark:text-rose-400">
                   <CreditCard className="h-6 w-6" />
                 </span>
-                <h3 className="font-display mt-5 text-xl font-semibold">Repayments</h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#0B2B20]/65">
+                <h3 className="font-display mt-5 text-xl font-semibold dark:text-white">Repayments</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#0B2B20]/65 dark:text-slate-400">
                   Record payments by cash, bank transfer or mobile money. See overdue loans and apply penalties.
                 </p>
               </div>
@@ -576,12 +578,12 @@ export default function Landing() {
 
             {/* Savings */}
             <Reveal delay={80} className="md:col-span-2">
-              <div className="h-full rounded-[2rem] border border-[#0B2B20]/10 bg-white p-7">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+              <div className="h-full rounded-[2rem] border border-[#0B2B20]/10 bg-white p-7 dark:border-slate-800 dark:bg-slate-900">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
                   <PiggyBank className="h-6 w-6" />
                 </span>
-                <h3 className="font-display mt-5 text-xl font-semibold">Savings</h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#0B2B20]/65">
+                <h3 className="font-display mt-5 text-xl font-semibold dark:text-white">Savings</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#0B2B20]/65 dark:text-slate-400">
                   Open accounts, take deposits, process withdrawals and keep a running balance history.
                 </p>
               </div>
@@ -589,12 +591,12 @@ export default function Landing() {
 
             {/* Reports */}
             <Reveal delay={160} className="md:col-span-2">
-              <div className="h-full rounded-[2rem] border border-[#0B2B20]/10 bg-white p-7">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-100 text-violet-700">
+              <div className="h-full rounded-[2rem] border border-[#0B2B20]/10 bg-white p-7 dark:border-slate-800 dark:bg-slate-900">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-400">
                   <FileBarChart className="h-6 w-6" />
                 </span>
-                <h3 className="font-display mt-5 text-xl font-semibold">Reports</h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#0B2B20]/65">
+                <h3 className="font-display mt-5 text-xl font-semibold dark:text-white">Reports</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#0B2B20]/65 dark:text-slate-400">
                   Summary, portfolio, collections, schedules and staff performance with clear charts.
                 </p>
               </div>
@@ -661,18 +663,18 @@ export default function Landing() {
             </h2>
           </Reveal>
 
-          <div className="mt-14 divide-y divide-[#0B2B20]/10 border-y border-[#0B2B20]/10">
+          <div className="mt-14 divide-y divide-[#0B2B20]/10 border-y border-[#0B2B20]/10 dark:divide-slate-800 dark:border-slate-800">
             {STEPS.map((s, i) => (
               <Reveal key={s.title} delay={i * 60}>
-                <div className="group grid items-center gap-4 py-8 transition hover:bg-white/60 sm:grid-cols-[6rem_1fr_auto] sm:px-4">
-                  <span className="font-display text-6xl font-semibold text-[#0B2B20]/15 transition group-hover:text-[#F5C84B] sm:text-7xl">
+                <div className="group grid items-center gap-4 py-8 transition hover:bg-white/60 dark:hover:bg-slate-900/60 sm:grid-cols-[6rem_1fr_auto] sm:px-4">
+                  <span className="font-display text-6xl font-semibold text-[#0B2B20]/15 transition group-hover:text-[#F5C84B] dark:text-slate-700 sm:text-7xl">
                     {String(i + 1).padStart(2, '0')}
                   </span>
                   <div>
-                    <h3 className="font-display text-2xl font-semibold">{s.title}</h3>
-                    <p className="mt-2 max-w-xl leading-relaxed text-[#0B2B20]/65">{s.text}</p>
+                    <h3 className="font-display text-2xl font-semibold dark:text-white">{s.title}</h3>
+                    <p className="mt-2 max-w-xl leading-relaxed text-[#0B2B20]/65 dark:text-slate-400">{s.text}</p>
                   </div>
-                  <span className="w-fit rounded-full bg-[#0B2B20] px-4 py-2 text-xs font-extrabold text-white">{s.tag}</span>
+                  <span className="w-fit rounded-full bg-[#0B2B20] px-4 py-2 text-xs font-extrabold text-white dark:bg-emerald-700">{s.tag}</span>
                 </div>
               </Reveal>
             ))}
@@ -681,14 +683,14 @@ export default function Landing() {
       </section>
 
       {/* ───────── Teams ───────── */}
-      <section id="roles" className="scroll-mt-24 bg-white px-5 py-24 sm:px-8 sm:py-32">
+      <section id="roles" className="scroll-mt-24 bg-white px-5 py-24 dark:bg-slate-900 sm:px-8 sm:py-32">
         <div className="mx-auto max-w-7xl">
           <Reveal className="max-w-3xl">
-            <p className="text-sm font-extrabold uppercase tracking-[0.2em] text-emerald-700">Built for teams</p>
-            <h2 className="font-display mt-4 text-4xl font-semibold leading-tight sm:text-5xl">
+            <p className="text-sm font-extrabold uppercase tracking-[0.2em] text-emerald-700 dark:text-emerald-400">Built for teams</p>
+            <h2 className="font-display mt-4 text-4xl font-semibold leading-tight dark:text-white sm:text-5xl">
               A workspace for every role.
             </h2>
-            <p className="mt-4 text-lg text-[#0B2B20]/65">
+            <p className="mt-4 text-lg text-[#0B2B20]/65 dark:text-slate-400">
               Each role has its own colors, dashboard and menu, so nobody has to dig through tools they never use.
             </p>
           </Reveal>
@@ -725,11 +727,11 @@ export default function Landing() {
       {/* ───────── Final CTA ───────── */}
       <section className="px-5 py-24 sm:px-8">
         <Reveal>
-          <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2.5rem] bg-[#F5C84B] px-8 py-16 text-center sm:px-16 sm:py-24">
+          <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2.5rem] bg-[#F5C84B] px-8 py-16 text-center text-[#0B2B20] sm:px-16 sm:py-24">
             <div className="pointer-events-none absolute -left-16 -top-16 h-64 w-64 rounded-full bg-white/40 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-20 -right-10 h-72 w-72 rounded-full bg-[#0B2B20]/15 blur-3xl" />
             <div className="relative">
-              <h2 className="font-display mx-auto max-w-3xl text-4xl font-semibold leading-tight sm:text-6xl">
+              <h2 className="font-display mx-auto max-w-3xl text-4xl font-semibold leading-tight text-[#0B2B20] sm:text-6xl">
                 Ready to open your workspace?
               </h2>
               <p className="mx-auto mt-5 max-w-xl text-lg font-medium text-[#0B2B20]/70">
@@ -751,27 +753,27 @@ export default function Landing() {
 
       {/* ───────── Footer ───────── */}
       <footer className="px-5 pb-10 sm:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 border-t border-[#0B2B20]/10 pt-8 sm:flex-row">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 border-t border-[#0B2B20]/10 pt-8 dark:border-slate-800 sm:flex-row">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0B2B20]">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0B2B20] dark:bg-emerald-700">
               <Building2 className="h-5 w-5 text-[#F5C84B]" />
             </span>
             <div>
-              <p className="font-display text-lg font-bold">DMMS</p>
-              <p className="text-xs font-medium text-[#0B2B20]/55">Digital Microfinance Management System</p>
+              <p className="font-display text-lg font-bold dark:text-white">DMMS</p>
+              <p className="text-xs font-medium text-[#0B2B20]/55 dark:text-slate-400">Digital Microfinance Management System</p>
             </div>
           </div>
-          <nav className="flex flex-wrap items-center justify-center gap-5 text-sm font-semibold text-[#0B2B20]/60">
+          <nav className="flex flex-wrap items-center justify-center gap-5 text-sm font-semibold text-[#0B2B20]/60 dark:text-slate-400">
             {NAV.map((n) => (
-              <button key={n.id} onClick={() => go(n.id)} className="transition hover:text-[#0B2B20]">
+              <button key={n.id} onClick={() => go(n.id)} className="transition hover:text-[#0B2B20] dark:hover:text-white">
                 {n.label}
               </button>
             ))}
-            <Link to="/login" className="font-bold text-[#0B2B20] underline decoration-[#F5C84B] decoration-2 underline-offset-4">
+            <Link to="/login" className="font-bold text-[#0B2B20] underline decoration-[#F5C84B] decoration-2 underline-offset-4 dark:text-white">
               Sign in
             </Link>
           </nav>
-          <p className="text-xs text-[#0B2B20]/45">&copy; {new Date().getFullYear()} DMMS. All rights reserved.</p>
+          <p className="text-xs text-[#0B2B20]/45 dark:text-slate-500">&copy; {new Date().getFullYear()} DMMS. All rights reserved.</p>
         </div>
       </footer>
     </div>

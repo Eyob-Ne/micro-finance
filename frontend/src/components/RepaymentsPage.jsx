@@ -4,9 +4,12 @@ import {
   Plus, X, AlertTriangle, ArrowRight, CheckCircle2, RefreshCw,
   Banknote, Landmark, Smartphone, Phone, CreditCard, Coins, Gavel,
   Loader2, Wallet, Search, User, FileText, ChevronRight, MessageSquare,
+  Calculator,
 } from 'lucide-react';
 import api from '../api/axios.js';
 import { isValidAmount } from '../utils/validators.js';
+import ReceiptModal from './ReceiptModal.jsx';
+import DailyReconciliationModal from './DailyReconciliationModal.jsx';
 
 function Pagination({ page, totalPages, onPageChange }) {
   if (totalPages <= 1) return null;
@@ -49,6 +52,8 @@ export default function RepaymentsPage() {
   const [saving, setSaving] = useState(false);
   const [applyingPenalties, setApplyingPenalties] = useState(false);
   const [confirmPenalties, setConfirmPenalties] = useState(false);
+  const [activeReceipt, setActiveReceipt] = useState(null);
+  const [showReconModal, setShowReconModal] = useState(false);
 
   // Client Search State (NEW)
   const [clientSearch, setClientSearch] = useState('');
@@ -176,6 +181,9 @@ export default function RepaymentsPage() {
       setShowForm(false);
       resetAll();
       loadData();
+      if (data.receipt) {
+        setActiveReceipt(data.receipt);
+      }
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed to record repayment');
     }
@@ -231,6 +239,13 @@ export default function RepaymentsPage() {
           <p className="mt-1 text-sm text-slate-500">Record payments and monitor overdue loans.</p>
         </div>
         <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => setShowReconModal(true)}
+            className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 transition hover:bg-emerald-600 hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400/40"
+          >
+            <Calculator className="h-4 w-4" /> Daily Reconciliation
+          </button>
           <button
             onClick={() => setConfirmPenalties(true)}
             disabled={applyingPenalties}
@@ -329,6 +344,11 @@ export default function RepaymentsPage() {
                               {loan.first_name} {loan.last_name}
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
+                              {loan.account_number && (
+                                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                                  #{loan.account_number}
+                                </span>
+                              )}
                               <span className="inline-flex items-center gap-1">
                                 <Phone className="h-3 w-3" /> {loan.phone || 'N/A'}
                               </span>
@@ -422,7 +442,7 @@ export default function RepaymentsPage() {
                     <input
                       autoFocus
                       className={`${fieldClass} pl-10`}
-                      placeholder="Search by name, phone, or national ID..."
+                      placeholder="Search by name, Account #, phone, or ID..."
                       value={clientSearch}
                       onChange={(e) => setClientSearch(e.target.value)}
                     />
@@ -449,7 +469,7 @@ export default function RepaymentsPage() {
                                 {c.first_name} {c.last_name}
                               </p>
                               <p className="text-xs text-slate-500">
-                                {c.phone} • {c.national_id}
+                                {c.account_number ? `#${c.account_number} • ` : ''}{c.phone} • {c.national_id}
                               </p>
                             </div>
                           </div>
@@ -647,6 +667,21 @@ export default function RepaymentsPage() {
           </div>
         </div>
       )}
+
+      {/* Official Transaction Receipt Modal */}
+      {activeReceipt && (
+        <ReceiptModal
+          receipt={activeReceipt}
+          onClose={() => setActiveReceipt(null)}
+        />
+      )}
+
+      {/* Daily Cash Reconciliation Modal */}
+      <DailyReconciliationModal
+        isOpen={showReconModal}
+        onClose={() => setShowReconModal(false)}
+        onSubmitted={loadData}
+      />
     </div>
   );
 }

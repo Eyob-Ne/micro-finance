@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import api from '../api/axios.js';
 import { isValidAmount } from '../utils/validators.js';
+import ReceiptModal from './ReceiptModal.jsx';
 
 function Pagination({ page, totalPages, onPageChange }) {
   if (totalPages <= 1) return null;
@@ -71,18 +72,20 @@ export default function SavingsPage() {
   const [accountData, setAccountData] = useState(null);
   const [accountLoading, setAccountLoading] = useState(false);
   const [txPage, setTxPage] = useState(1);
+  const [txSearch, setTxSearch] = useState('');
 
   // Modal State
   const [showTxModal, setShowTxModal] = useState(false);
-  const [txType, setTxType] = useState('deposit'); // 'deposit' | 'withdraw'
+  const [txType, setTxType] = useState('deposit');
+  const [activeReceipt, setActiveReceipt] = useState(null); // 'deposit' | 'withdraw'
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ amount: '', payment_method: 'cash' });
 
-  const loadClients = async () => {
+  const loadClients = async (term = q) => {
     setLoading(true);
     try {
-      // Fetch clients list to allow searching
-      const { data } = await api.get('/clients', { params: { search: q, limit: 50 } });
+      // Fetch clients list using backend search (supports name, phone, national ID, account number)
+      const { data } = await api.get('/clients', { params: { search: term.trim(), limit: 50 } });
       setClients(data.clients || []);
     } catch {
       toast.error('Failed to load clients');
@@ -90,11 +93,17 @@ export default function SavingsPage() {
     setLoading(false);
   };
 
-  useEffect(() => { loadClients(); }, []); // eslint-disable-line
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadClients(q);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [q]); // eslint-disable-line
 
   const handleSelectClient = async (client) => {
     setSelectedClient(client);
     setTxPage(1);
+    setTxSearch('');
     setAccountLoading(true);
     try {
       // Fetch savings account for this client
@@ -110,6 +119,22 @@ export default function SavingsPage() {
     }
     setAccountLoading(false);
   };
+
+  useEffect(() => {
+    if (!selectedClient || !accountData?.account?.id) return;
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await api.get(`/savings/client/${selectedClient.id}`, {
+          params: txSearch.trim() ? { search: txSearch.trim() } : {},
+        });
+        setAccountData(data);
+        setTxPage(1);
+      } catch {
+        // Keep current view if transient search error
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [txSearch]); // eslint-disable-line
 
   const handleOpenAccount = async () => {
     setAccountLoading(true);
@@ -137,7 +162,7 @@ export default function SavingsPage() {
     setSaving(true);
     try {
       const endpoint = txType === 'deposit' ? '/savings/deposit' : '/savings/withdraw';
-      await api.post(endpoint, {
+      const { data: resData } = await api.post(endpoint, {
         account_id: accountData.account.id,
         amount: Number(form.amount),
         payment_method: form.payment_method,
@@ -146,6 +171,10 @@ export default function SavingsPage() {
       toast.success(`${txType === 'deposit' ? 'Deposit' : 'Withdrawal'} successful`);
       setShowTxModal(false);
       setForm({ amount: '', payment_method: 'cash' });
+
+      if (resData.receipt) {
+        setActiveReceipt(resData.receipt);
+      }
 
       // Refresh account details to show new balance and transaction
       const { data } = await api.get(`/savings/client/${selectedClient.id}`);
@@ -194,10 +223,10 @@ export default function SavingsPage() {
             <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-11 pr-4 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15"
-              placeholder="Search clients..."
+              placeholder="Search name, Account #, or ID..."
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && loadClients()}
+              onKeyDown={(e) => e.key === 'Enter' && loadClients(q)}
             />
           </div>
         </div>
@@ -242,7 +271,12 @@ export default function SavingsPage() {
                         <div className="truncate font-semibold text-slate-900">
                           {c.first_name} {c.last_name}
                         </div>
-                        <div className="truncate text-xs text-slate-500">{c.national_id}</div>
+                        <div className="truncate text-xs text-slate-500">
+                          <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                            #{c.account_number || '—'}
+                          </span>
+                          {' '}&middot; {c.national_id}
+                        </div>
                       </div>
                       <span className="whitespace-nowrap rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-700">
                         ETB {Number(c.savings_balance || 0).toLocaleString()}
@@ -303,8 +337,8 @@ export default function SavingsPage() {
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur">
                       <User className="h-3.5 w-3.5" /> {selectedClient.first_name} {selectedClient.last_name}
                     </span>
-                    <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur">
-                      Account #{accountData.account.id}
+                    <span className="rounded-full bg-white/15 px-3 py-1 font-mono text-xs font-bold backdrop-blur">
+                      Account #{accountData.account.account_number || selectedClient.account_number || '—'}
                     </span>
                   </div>
                 </div>
@@ -335,16 +369,27 @@ export default function SavingsPage() {
                   </span>
                   Recent transactions
                 </h3>
-                {txs.length > 0 && (
-                  <div className="flex gap-2 text-xs font-semibold">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-emerald-700">
-                      <TrendingUp className="h-3.5 w-3.5" /> In: {totalIn.toLocaleString()}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-rose-700">
-                      <TrendingDown className="h-3.5 w-3.5" /> Out: {totalOut.toLocaleString()}
-                    </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      className="rounded-xl border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs shadow-sm outline-none focus:border-emerald-500"
+                      placeholder="Filter receipt or type..."
+                      value={txSearch}
+                      onChange={(e) => setTxSearch(e.target.value)}
+                    />
                   </div>
-                )}
+                  {txs.length > 0 && (
+                    <div className="flex gap-2 text-xs font-semibold">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                        <TrendingUp className="h-3.5 w-3.5" /> In: {totalIn.toLocaleString()}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                        <TrendingDown className="h-3.5 w-3.5" /> Out: {totalOut.toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {txs.length === 0 ? (
@@ -536,6 +581,14 @@ export default function SavingsPage() {
             </div>
           </form>
         </div>
+      )}
+
+      {/* Official Transaction Receipt Modal */}
+      {activeReceipt && (
+        <ReceiptModal
+          receipt={activeReceipt}
+          onClose={() => setActiveReceipt(null)}
+        />
       )}
     </div>
   );

@@ -33,6 +33,7 @@ import {
   Download,
 } from 'lucide-react';
 import api from '../api/axios.js';
+import { useTheme } from '../context/ThemeContext.jsx';
 
 function downloadCSV(rows, filename = 'report.csv') {
   if (!rows || rows.length === 0) {
@@ -86,8 +87,16 @@ const tooltipStyle = {
 };
 
 export default function ReportsPage() {
+  const { isDark } = useTheme() || {};
   const [activeTab, setActiveTab] = useState('dashboard');
   const [loading, setLoading] = useState(true);
+  const gridStroke = isDark ? '#334155' : '#e2e8f0';
+  const activeTooltipStyle = {
+    ...tooltipStyle,
+    backgroundColor: isDark ? '#0f172a' : '#ffffff',
+    border: isDark ? '1px solid #334155' : '1px solid #e2e8f0',
+    color: isDark ? '#f1f5f9' : '#0f172a',
+  };
 
   // State for all reports
   const [dashboard, setDashboard] = useState(null);
@@ -331,7 +340,7 @@ export default function ReportsPage() {
               <ChartCard title="Daily collection trend" subtitle="Last 14 days" tall>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={collections.daily_trend}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridStroke} />
                     <XAxis
                       dataKey="date"
                       stroke="#94a3b8"
@@ -340,7 +349,7 @@ export default function ReportsPage() {
                     />
                     <YAxis tickFormatter={shortMoney} stroke="#94a3b8" fontSize={12} />
                     <RechartsTooltip
-                      contentStyle={tooltipStyle}
+                      contentStyle={activeTooltipStyle}
                       formatter={(value) => formatCurrency(value)}
                       labelFormatter={(label) => new Date(label).toDateString()}
                     />
@@ -402,9 +411,16 @@ export default function ReportsPage() {
                               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-rose-500 to-red-600 text-sm font-bold text-white">
                                 {item.first_name?.charAt(0).toUpperCase() || '?'}
                               </div>
-                              <span className="font-semibold text-slate-900">
-                                {item.first_name} {item.last_name}
-                              </span>
+                              <div>
+                                <span className="block font-semibold text-slate-900">
+                                  {item.first_name} {item.last_name}
+                                </span>
+                                {item.account_number && (
+                                  <span className="font-mono text-xs text-emerald-700 dark:text-emerald-400">
+                                    #{item.account_number}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </td>
                           <td className="px-6 py-4 text-slate-600">{new Date(item.due_date).toLocaleDateString()}</td>

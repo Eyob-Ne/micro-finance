@@ -4,6 +4,7 @@ import {
   createUser,
   updateUser,
   deleteUser,
+  reactivateUser,
 } from '../controllers/userController.js';
 import { verifyToken, allowRoles } from '../middleware/auth.js';
 
@@ -15,6 +16,7 @@ router.use(verifyToken, allowRoles('admin'));
 router.get('/', getUsers);
 router.post('/', createUser);
 router.put('/:id', updateUser);
+router.put('/:id/reactivate', reactivateUser);
 router.delete('/:id', deleteUser);
 
 export default router;

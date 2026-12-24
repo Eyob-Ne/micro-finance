@@ -8,7 +8,8 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "seed": "node src/db/seed.js",
-    "seed:clients": "node scripts/seedClients.js"
+    "seed:clients": "node scripts/seedClients.js",
+    "migrate:phase1": "node scripts/migratePhase1.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

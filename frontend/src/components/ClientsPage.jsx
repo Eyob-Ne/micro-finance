@@ -20,9 +20,10 @@ import {
   AlertTriangle,
   Loader2,
   RotateCcw,
+  Hash,
 } from 'lucide-react';
 import api from '../api/axios.js';
-import { isValidPhone, isValidEmail, isValidNationalId, isAtLeast18 } from '../utils/validators.js';
+import { isValidPhone, isValidEmail, isValidNationalId, isValidAccountNumber, isAtLeast18 } from '../utils/validators.js';
 
 function Pagination({ page, totalPages, onPageChange }) {
   if (totalPages <= 1) return null;
@@ -51,6 +52,7 @@ const EMPTY_FORM = {
   phone: '',
   email: '',
   national_id: '',
+  account_number: '',
   address: '',
   dob: '',
   gender: 'male',
@@ -154,6 +156,7 @@ export default function ClientsPage() {
       phone: c.phone || '',
       email: c.email || '',
       national_id: c.national_id || '',
+      account_number: c.account_number || '',
       address: c.address || '',
       dob: c.dob ? c.dob.split('T')[0] : '',
       gender: c.gender || 'male',
@@ -164,6 +167,13 @@ export default function ClientsPage() {
 
   const save = async (e) => {
     e.preventDefault();
+
+    if (!editing) {
+      if (!form.account_number || !isValidAccountNumber(form.account_number)) {
+        toast.error('Account number is required and must be 8–12 digits only');
+        return;
+      }
+    }
 
     if (!form.national_id || !isValidNationalId(form.national_id)) {
       toast.error('National ID must be 5-30 characters (letters, numbers, dashes)');
@@ -189,7 +199,8 @@ export default function ClientsPage() {
     try {
       const formData = new FormData();
       Object.keys(form).forEach((key) => {
-        if (form[key]) formData.append(key, form[key]);
+        if (editing && key === 'account_number') return; // Never send/alter account_number after registration
+        if (form[key]) formData.append(key, String(form[key]).trim());
       });
       if (kycFiles.kyc_id) formData.append('kyc_id', kycFiles.kyc_id);
       if (kycFiles.kyc_photo) formData.append('kyc_photo', kycFiles.kyc_photo);
@@ -295,7 +306,7 @@ export default function ClientsPage() {
           <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
           <input
             className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-12 pr-10 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15"
-            placeholder="Search by name, phone, or ID..."
+            placeholder="Search by name, phone, National ID, or Account #..."
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -324,6 +335,7 @@ export default function ClientsPage() {
             <thead className="border-b border-slate-100 bg-slate-50/80 text-xs font-semibold text-slate-500">
               <tr>
                 <th className="px-6 py-4">Client</th>
+                <th className="px-6 py-4">Account #</th>
                 <th className="px-6 py-4">Contact</th>
                 <th className="px-6 py-4">National ID</th>
                 <th className="px-6 py-4">KYC documents</th>
@@ -335,16 +347,16 @@ export default function ClientsPage() {
               {loading ? (
                 [...Array(4)].map((_, i) => (
                   <tr key={i} className="animate-pulse">
-                    {[...Array(6)].map((_, j) => (
+                    {[...Array(7)].map((_, j) => (
                       <td key={j} className="px-6 py-5">
-                        <div className="h-4 w-3/4 rounded bg-slate-200" />
+                        <div className="h-4 w-3/4 rounded bg-slate-200 dark:bg-slate-700" />
                       </td>
                     ))}
                   </tr>
                 ))
               ) : clients.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-20 text-center">
+                  <td colSpan={7} className="px-6 py-20 text-center">
                     <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
                       <Users className="h-8 w-8" />
                     </div>
@@ -388,6 +400,13 @@ export default function ClientsPage() {
                           </div>
                         </div>
                       </div>
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 font-mono text-xs font-bold text-emerald-800 ring-1 ring-emerald-200/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800">
+                        <Hash className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                        {c.account_number || '—'}
+                      </span>
                     </td>
 
                     <td className="px-6 py-4">
@@ -567,10 +586,31 @@ export default function ClientsPage() {
                 </Field>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Account Number (8–12 digits)" required>
+                  <input
+                    required
+                    disabled={!!editing}
+                    inputMode="numeric"
+                    maxLength={12}
+                    placeholder="e.g. 10002458"
+                    className={`${fieldClass} font-mono disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-400`}
+                    value={form.account_number}
+                    onChange={(e) => {
+                      const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 12);
+                      setForm({ ...form, account_number: digitsOnly });
+                    }}
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {editing ? 'Account number is permanent and cannot be modified.' : 'Enter 8–12 digits manually (unique per client).'}
+                  </p>
+                </Field>
                 <Field label="National ID" required>
                   <input required className={fieldClass} value={form.national_id} onChange={(e) => setForm({ ...form, national_id: e.target.value })} />
                 </Field>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Date of birth">
                   <input type="date" className={fieldClass} value={form.dob} onChange={(e) => setForm({ ...form, dob: e.target.value })} />
                 </Field>

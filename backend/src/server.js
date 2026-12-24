@@ -3,6 +3,7 @@ import cors from 'cors';
 import morgan from 'morgan';
 import dotenv from 'dotenv';
 import errorHandler from './middleware/errorHandler.js';
+import compressResponse from './middleware/compress.js';
 import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import clientRoutes from './routes/clientRoutes.js';
@@ -11,6 +12,10 @@ import repaymentRoutes from './routes/repaymentRoutes.js';
 import savingsRoutes from './routes/savingsRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import auditRoutes from './routes/auditRoutes.js';
+import reconciliationRoutes from './routes/reconciliationRoutes.js';
+import arrearsRoutes from './routes/arrearsRoutes.js';
+import branchRoutes from './routes/branchRoutes.js';
+import customerRoutes from './routes/customerRoutes.js';
 
 // Load environment variables
 dotenv.config();
@@ -20,6 +25,7 @@ const PORT = process.env.PORT || 5000;
 
 // Middleware
 app.use(cors());
+app.use(compressResponse);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan('dev'));
@@ -51,6 +57,10 @@ app.use('/api/repayments', repaymentRoutes);
 app.use('/api/savings', savingsRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/audit-logs', auditRoutes);
+app.use('/api/reconciliation', reconciliationRoutes);
+app.use('/api/arrears', arrearsRoutes);
+app.use('/api/branches', branchRoutes);
+app.use('/api/customer', customerRoutes);
 
 // 404 handler for undefined routes
 app.use((req, res, next) => {

@@ -1,5 +1,6 @@
 import { query, pool } from '../config/db.js';
 import { logAudit } from '../utils/audit.js';
+import { getCache, setCache, invalidateCache } from '../utils/cache.js';
 
 /**
  * Utility to round numbers safely to 2 decimal places
@@ -74,6 +75,7 @@ export const createLoanProduct = async (req, res, next) => {
 
     const result = await query(insertText, values);
     const newProduct = result.rows[0];
+    invalidateCache('products:');
 
     const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip;
     await logAudit(
@@ -99,9 +101,14 @@ export const createLoanProduct = async (req, res, next) => {
  */
 export const getLoanProducts = async (req, res, next) => {
   try {
+    const cached = getCache('products:active');
+    if (cached) {
+      return res.status(200).json({ products: cached });
+    }
     const result = await query(
       'SELECT * FROM loan_products WHERE is_active = true ORDER BY name ASC'
     );
+    setCache('products:active', result.rows, 60_000);
     return res.status(200).json({ products: result.rows });
   } catch (err) {
     next(err);
@@ -109,14 +116,26 @@ export const getLoanProducts = async (req, res, next) => {
 };
 
 /**
- * 3. Apply for a Loan & Generate Repayment Schedule
+ * 3. Apply for a Loan with Financial Appraisal, DTI, Collateral & Guarantors
  * Constraint: Atomic DB transaction (BEGIN/COMMIT)
  */
 export const applyForLoan = async (req, res, next) => {
   const dbClient = await pool.connect();
 
   try {
-    const { client_id, product_id, principal } = req.body;
+    const {
+      client_id,
+      product_id,
+      principal,
+      purpose,
+      business_description,
+      monthly_business_income = 0,
+      monthly_other_income = 0,
+      monthly_expenses = 0,
+      existing_loan_obligations = 0,
+      collateral, // { type, description, estimated_value, location, photo_url }
+      guarantors = [], // [ { guarantor_number, full_name, phone, national_id, monthly_income, relationship } ]
+    } = req.body;
 
     if (!client_id || !product_id || !principal) {
       return res.status(400).json({
@@ -185,7 +204,6 @@ export const applyForLoan = async (req, res, next) => {
         let principalDue = baseMonthlyPrincipal;
         let interestDue = baseMonthlyInterest;
 
-        // Adjust last installment to prevent penny rounding drift
         if (i === n) {
           principalDue = round2(principalNum - accumulatedPrincipal);
           interestDue = round2(totalInterest - accumulatedInterest);
@@ -206,7 +224,6 @@ export const applyForLoan = async (req, res, next) => {
         });
       }
     } else if (method === 'declining') {
-      // Declining Balance: EMI = P * r * (1+r)^n / ((1+r)^n - 1) where r = (rate/100)/12
       const r = (rate / 100) / 12;
 
       let emi = 0;
@@ -224,7 +241,6 @@ export const applyForLoan = async (req, res, next) => {
         const interestDue = round2(remainingPrincipal * r);
         let principalDue = round2(emi - interestDue);
 
-        // On the final installment, settle all remaining principal
         if (i === n || principalDue > remainingPrincipal) {
           principalDue = remainingPrincipal;
         }
@@ -248,31 +264,61 @@ export const applyForLoan = async (req, res, next) => {
       totalRepayable = round2(principalNum + totalInterest);
     }
 
+    // Auto-calculate Debt-to-Income (DTI) ratio
+    const busIncome = Number(monthly_business_income) || 0;
+    const othIncome = Number(monthly_other_income) || 0;
+    const totalIncome = busIncome + othIncome;
+
+    const monthlyExp = Number(monthly_expenses) || 0;
+    const existOblig = Number(existing_loan_obligations) || 0;
+    const estInstallment = scheduleItems[0]?.total_due || round2(totalRepayable / n);
+    const totalMonthlyDebt = monthlyExp + existOblig + estInstallment;
+
+    let dtiRatio = 0;
+    if (totalIncome > 0) {
+      dtiRatio = round2((totalMonthlyDebt / totalIncome) * 100);
+    }
+
+    // High-value check: Vision Fund business rules mandate BM approval for loans > 50,000 ETB
+    const requiresBmApproval = principalNum > 50000;
+    const loanCode = `LN-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+
     // Begin Database Transaction
     await dbClient.query('BEGIN');
 
     // 1. Insert into loans table
     const insertLoanQuery = `
       INSERT INTO loans (
-        client_id, product_id, principal, interest_amount, total_repayable,
-        status, applied_by, applied_at
+        client_id, product_id, loan_code, principal, interest_amount, total_repayable,
+        status, purpose, business_description, monthly_business_income, monthly_other_income,
+        monthly_expenses, existing_loan_obligations, dti_ratio, requires_bm_approval,
+        applied_by, applied_at
       )
-      VALUES ($1, $2, $3, $4, $5, 'pending', $6, NOW())
+      VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW())
       RETURNING *;
     `;
 
     const loanResult = await dbClient.query(insertLoanQuery, [
       client_id,
       product_id,
+      loanCode,
       principalNum,
       totalInterest,
       totalRepayable,
+      purpose || 'Business Loan',
+      business_description || null,
+      busIncome,
+      othIncome,
+      monthlyExp,
+      existOblig,
+      dtiRatio,
+      requiresBmApproval,
       req.user.id,
     ]);
 
     const newLoan = loanResult.rows[0];
 
-    // 2. Insert generated schedule rows
+    // 2. Insert schedule rows
     const insertedSchedules = [];
     for (const item of scheduleItems) {
       const scheduleQuery = `
@@ -296,6 +342,63 @@ export const applyForLoan = async (req, res, next) => {
       insertedSchedules.push(scheduleRes.rows[0]);
     }
 
+    // 3. Insert Collateral if provided
+    let insertedCollateral = null;
+    if (collateral && collateral.type) {
+      const colRes = await dbClient.query(
+        `INSERT INTO collaterals (
+          loan_id, type, description, estimated_value, location, photo_url, verified_by, verified_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+        RETURNING *;`,
+        [
+          newLoan.id,
+          collateral.type,
+          collateral.description || null,
+          Number(collateral.estimated_value) || 0,
+          collateral.location || null,
+          collateral.photo_url || null,
+          req.user.id,
+        ]
+      );
+      insertedCollateral = colRes.rows[0];
+    }
+
+    // 4. Insert Guarantors if provided
+    const insertedGuarantors = [];
+    if (Array.isArray(guarantors)) {
+      for (let idx = 0; idx < guarantors.length; idx++) {
+        const g = guarantors[idx];
+        if (g.full_name && g.phone) {
+          const gRes = await dbClient.query(
+            `INSERT INTO loan_guarantors (
+              loan_id, guarantor_number, full_name, phone, national_id, monthly_income, relationship
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+            RETURNING *;`,
+            [
+              newLoan.id,
+              g.guarantor_number || (idx + 1),
+              g.full_name,
+              g.phone,
+              g.national_id || 'N/A',
+              Number(g.monthly_income) || 0,
+              g.relationship || 'Relative',
+            ]
+          );
+          insertedGuarantors.push(gRes.rows[0]);
+        }
+      }
+    }
+
+    // 5. Insert notification
+    await dbClient.query(
+      `INSERT INTO notifications (client_id, type, message, status)
+       VALUES ($1, 'LOAN_APPLICATION', $2, 'sent')`,
+      [
+        client_id,
+        `Your loan application ${loanCode} for ETB ${principalNum.toLocaleString()} has been submitted for review.`,
+      ]
+    );
+
     // Commit Transaction
     await dbClient.query('COMMIT');
 
@@ -307,19 +410,20 @@ export const applyForLoan = async (req, res, next) => {
       'loans',
       newLoan.id,
       {
+        loan_code: loanCode,
         client_id,
-        product_id,
         principal: principalNum,
-        total_interest: totalInterest,
-        total_repayable: totalRepayable,
-        method,
+        dti_ratio: dtiRatio,
+        requires_bm_approval: requiresBmApproval,
       },
       clientIp
     );
 
     return res.status(201).json({
-      message: 'Loan application submitted and schedule generated successfully',
+      message: 'Loan application submitted successfully and sent to Branch Credit Committee (BCC)',
       loan: newLoan,
+      collateral: insertedCollateral,
+      guarantors: insertedGuarantors,
       schedules: insertedSchedules,
     });
   } catch (err) {
@@ -331,97 +435,263 @@ export const applyForLoan = async (req, res, next) => {
 };
 
 /**
- * 4. Approve Loan
- * Constraint: Manager only
+ * 4. BCC Review Loan (Approve <= 50,000 ETB, Escalate > 50,000 ETB, Request Info, Reject)
+ * Constraint: Roles: 'bcc', 'admin', 'manager'
  */
-export const approveLoan = async (req, res, next) => {
+
+export const bccReviewLoan = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const { action, remarks } = req.body;
 
-    const checkRes = await query('SELECT status FROM loans WHERE id = $1', [id]);
-    if (checkRes.rows.length === 0) {
-      return res.status(404).json({ error: 'Loan not found.' });
-    }
-
-    if (checkRes.rows[0].status !== 'pending') {
+    // Validate action
+    if (!['approve', 'reject', 'more_info_required'].includes(action)) {
       return res.status(400).json({
-        error: `Cannot approve loan with status '${checkRes.rows[0].status}'. Must be 'pending'.`,
+        error: "Action must be 'approve', 'reject', or 'more_info_required'.",
       });
     }
 
+    // Find loan
+    const checkRes = await query(
+      'SELECT * FROM loans WHERE id = $1',
+      [id]
+    );
+
+    if (checkRes.rows.length === 0) {
+      return res.status(404).json({
+        error: 'Loan not found.',
+      });
+    }
+
+    const currentLoan = checkRes.rows[0];
+
+    // Validate current loan status
+    if (
+      currentLoan.status !== 'pending' &&
+      currentLoan.status !== 'more_info_required'
+    ) {
+      return res.status(400).json({
+        error: `Cannot review loan in '${currentLoan.status}' status.`,
+      });
+    }
+
+    let nextStatus = currentLoan.status;
+    let bccStatus = action;
+    let message = '';
+
+    // Determine review outcome
+    if (action === 'approve') {
+      if (currentLoan.requires_bm_approval) {
+        // High-value loan: BCC endorses and forwards to Branch Manager
+        nextStatus = 'pending';
+        bccStatus = 'approved';
+
+        message =
+          'Loan endorsed by BCC and escalated to Branch Manager for high-value approval.';
+      } else {
+        // Standard loan: BCC approves
+        nextStatus = 'approved';
+        bccStatus = 'approved';
+
+        message =
+          'Loan approved by Branch Credit Committee and ready for disbursement.';
+      }
+    } else if (action === 'reject') {
+      nextStatus = 'rejected';
+      bccStatus = 'rejected';
+
+      message = 'Loan rejected by Branch Credit Committee.';
+    } else if (action === 'more_info_required') {
+      nextStatus = 'more_info_required';
+      bccStatus = 'more_info_required';
+
+      message = 'Loan returned to Loan Officer for additional information.';
+    }
+
+    // Update loan
     const updateQuery = `
       UPDATE loans
-      SET status = 'approved',
-          approved_by = $1,
-          approved_at = NOW()
-      WHERE id = $2
+      SET
+        status = $1,
+        bcc_status = $2,
+        bcc_reviewed_by = $3,
+        bcc_reviewed_at = NOW(),
+        bcc_remarks = $4,
+        approved_by = CASE
+          WHEN $1::text = 'approved' THEN $3
+          ELSE approved_by
+        END,
+        approved_at = CASE
+          WHEN $1::text = 'approved' THEN NOW()
+          ELSE approved_at
+        END
+      WHERE id = $5
       RETURNING *;
     `;
 
-    const result = await query(updateQuery, [req.user.id, id]);
-    const approvedLoan = result.rows[0];
+  
+const result = await query(
+  `
+    UPDATE loans
+    SET
+      status = $1,
+      bcc_status = $2,
+      bcc_reviewed_by = $3,
+      bcc_reviewed_at = NOW(),
+      bcc_remarks = $4,
+      approved_by = $5,
+      approved_at = $6
+    WHERE id = $7
+    RETURNING *;
+  `,
+  [
+    nextStatus,
+    bccStatus,
+    req.user.id,
+    remarks || null,
+    nextStatus === 'approved' ? req.user.id : currentLoan.approved_by,
+    nextStatus === 'approved' ? new Date() : currentLoan.approved_at,
+    id,
+  ]
+);
 
-    const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip;
+const updatedLoan = result.rows[0];
+
+
+    // Notify client
+    await query(
+      `INSERT INTO notifications
+        (client_id, type, message, status)
+       VALUES ($1, 'LOAN_BCC_REVIEW', $2, 'sent')`,
+      [
+        updatedLoan.client_id,
+        `Update on loan application: ${message}`,
+      ]
+    );
+
+    // Audit log
+    const clientIp =
+      req.headers['x-forwarded-for'] ||
+      req.socket.remoteAddress ||
+      req.ip;
+
     await logAudit(
       req.user.id,
-      'APPROVE_LOAN',
+      'BCC_REVIEW_LOAN',
       'loans',
       id,
-      { status: 'approved' },
+      {
+        action,
+        remarks,
+        next_status: nextStatus,
+      },
       clientIp
     );
 
     return res.status(200).json({
-      message: 'Loan approved successfully',
-      loan: approvedLoan,
+      message,
+      loan: updatedLoan,
     });
+
   } catch (err) {
     next(err);
   }
 };
 
+
 /**
- * 5. Reject Loan
- * Constraint: Manager only
+ * 5. Branch Manager Review (High-Value Approval, Restructure, Write-off)
+ * Constraint: Roles: 'manager', 'admin'
  */
-export const rejectLoan = async (req, res, next) => {
+export const bmReviewLoan = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const { action, remarks } = req.body;
 
-    const checkRes = await query('SELECT status FROM loans WHERE id = $1', [id]);
+    if (!['approve', 'reject', 'more_info_required', 'restructure', 'write_off'].includes(action)) {
+      return res.status(400).json({
+        error: "Action must be 'approve', 'reject', 'more_info_required', 'restructure', or 'write_off'.",
+      });
+    }
+
+    const checkRes = await query('SELECT * FROM loans WHERE id = $1', [id]);
     if (checkRes.rows.length === 0) {
       return res.status(404).json({ error: 'Loan not found.' });
     }
 
-    if (checkRes.rows[0].status !== 'pending') {
-      return res.status(400).json({
-        error: `Cannot reject loan with status '${checkRes.rows[0].status}'. Must be 'pending'.`,
-      });
+    const currentLoan = checkRes.rows[0];
+    let nextStatus = currentLoan.status;
+    let bmStatus = action;
+    let message = '';
+
+    if (action === 'approve') {
+      nextStatus = 'approved';
+      bmStatus = 'approved';
+      message = 'High-value loan approved by Branch Manager. Ready for disbursement.';
+    } else if (action === 'reject') {
+      nextStatus = 'rejected';
+      bmStatus = 'rejected';
+      message = 'Loan rejected by Branch Manager.';
+    } else if (action === 'more_info_required') {
+      nextStatus = 'more_info_required';
+      bmStatus = 'more_info_required';
+      message = 'Loan returned to Loan Officer by Branch Manager for additional documentation.';
+    } else if (action === 'restructure') {
+      nextStatus = 'restructured';
+      bmStatus = 'restructured';
+      message = 'Loan terms restructured by Branch Manager.';
+    } else if (action === 'write_off') {
+      nextStatus = 'written_off';
+      bmStatus = 'written_off';
+      message = 'Loan written off by Branch Manager.';
     }
 
     const updateQuery = `
       UPDATE loans
-      SET status = 'rejected'
-      WHERE id = $1
+      SET status = $1,
+          bm_status = $2,
+          bm_reviewed_by = $3,
+          bm_reviewed_at = NOW(),
+          bm_remarks = $4,
+          approved_by = CASE WHEN $1 = 'approved' THEN $3 ELSE approved_by END,
+          approved_at = CASE WHEN $1 = 'approved' THEN NOW() ELSE approved_at END
+      WHERE id = $5
       RETURNING *;
     `;
 
-    const result = await query(updateQuery, [id]);
-    const rejectedLoan = result.rows[0];
+    const result = await query(updateQuery, [
+      nextStatus,
+      bmStatus,
+      req.user.id,
+      remarks || null,
+      id,
+    ]);
+
+    const updatedLoan = result.rows[0];
+
+    // Notification
+    await query(
+      `INSERT INTO notifications (client_id, type, message, status)
+       VALUES ($1, 'LOAN_BM_REVIEW', $2, 'sent')`,
+      [
+        updatedLoan.client_id,
+        `Branch Manager decision on loan: ${message}`,
+      ]
+    );
 
     const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip;
     await logAudit(
       req.user.id,
-      'REJECT_LOAN',
+      'BM_REVIEW_LOAN',
       'loans',
       id,
-      { status: 'rejected' },
+      { action, remarks, next_status: nextStatus },
       clientIp
     );
 
     return res.status(200).json({
-      message: 'Loan rejected',
-      loan: rejectedLoan,
+      message,
+      loan: updatedLoan,
     });
   } catch (err) {
     next(err);
@@ -430,20 +700,21 @@ export const rejectLoan = async (req, res, next) => {
 
 /**
  * 6. Disburse Loan
- * Constraint: Cashier only
+ * Constraint: Cashier or Admin
  */
 export const disburseLoan = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    const checkRes = await query('SELECT status FROM loans WHERE id = $1', [id]);
+    const checkRes = await query('SELECT * FROM loans WHERE id = $1', [id]);
     if (checkRes.rows.length === 0) {
       return res.status(404).json({ error: 'Loan not found.' });
     }
 
-    if (checkRes.rows[0].status !== 'approved') {
+    const currentLoan = checkRes.rows[0];
+    if (currentLoan.status !== 'approved') {
       return res.status(400).json({
-        error: `Cannot disburse loan with status '${checkRes.rows[0].status}'. Must be 'approved'.`,
+        error: `Cannot disburse loan with status '${currentLoan.status}'. Must be 'approved'.`,
       });
     }
 
@@ -459,19 +730,56 @@ export const disburseLoan = async (req, res, next) => {
     const result = await query(updateQuery, [req.user.id, id]);
     const disbursedLoan = result.rows[0];
 
+    // Fetch client and product name for receipt
+    const extraRes = await query(
+      `SELECT c.first_name, c.last_name, c.national_id, c.account_number, lp.name AS product_name
+       FROM clients c
+       JOIN loans l ON l.client_id = c.id
+       JOIN loan_products lp ON l.product_id = lp.id
+       WHERE l.id = $1`,
+      [id]
+    );
+    const clientData = extraRes.rows[0];
+    const receiptNumber = `DISB-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    // Generate disbursement notification
+    await query(
+      `INSERT INTO notifications (client_id, type, message, status)
+       VALUES ($1, 'DISBURSEMENT', $2, 'sent')`,
+      [
+        disbursedLoan.client_id,
+        `Your loan of ETB ${Number(disbursedLoan.principal).toLocaleString()} has been disbursed in cash. Receipt: ${receiptNumber}. Thank you!`,
+      ]
+    );
+
     const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip;
     await logAudit(
       req.user.id,
       'DISBURSE_LOAN',
       'loans',
       id,
-      { status: 'disbursed', amount: disbursedLoan.principal },
+      { status: 'disbursed', amount: disbursedLoan.principal, receipt_number: receiptNumber },
       clientIp
     );
 
     return res.status(200).json({
-      message: 'Loan disbursed successfully',
+      message: 'Loan disbursed successfully in cash',
       loan: disbursedLoan,
+      receipt: {
+        receipt_number: receiptNumber,
+        transaction_type: 'Loan Cash Disbursement',
+        client_name: `${clientData?.first_name || ''} ${clientData?.last_name || ''}`,
+        national_id: clientData?.national_id || '—',
+        account_number: clientData?.account_number || '—',
+        loan_id: disbursedLoan.id,
+        loan_code: disbursedLoan.loan_code || `LN-${disbursedLoan.id.slice(0, 8)}`,
+        product_name: clientData?.product_name || 'Loan',
+        amount_disbursed: Number(disbursedLoan.principal),
+        total_repayable: Number(disbursedLoan.total_repayable),
+        payment_method: 'Cash',
+        payment_date: new Date().toISOString(),
+        disbursed_by_name: req.user.full_name || 'Branch Cashier',
+      },
     });
   } catch (err) {
     next(err);
@@ -483,7 +791,7 @@ export const disburseLoan = async (req, res, next) => {
  */
 export const getLoans = async (req, res, next) => {
   try {
-    const { status, client_id, product_id } = req.query;
+    const { status, client_id, product_id, applied_by, search } = req.query;
 
     let whereClause = 'WHERE 1=1';
     const params = [];
@@ -507,26 +815,85 @@ export const getLoans = async (req, res, next) => {
       paramIndex++;
     }
 
-    const selectQuery = `
-      SELECT 
-        l.*,
-        c.first_name,
-        c.last_name,
-        c.national_id,
-        c.phone,
-        lp.name AS product_name,
-        lp.calculation_method,
-        lp.interest_rate,
-        u_app.full_name AS applied_by_name,
-        u_apr.full_name AS approved_by_name,
-        u_dis.full_name AS disbursed_by_name
+    if (applied_by) {
+      whereClause += ` AND l.applied_by = $${paramIndex}`;
+      params.push(applied_by);
+      paramIndex++;
+    }
+
+    if (search) {
+      whereClause += ` AND (
+        c.first_name ILIKE $${paramIndex} OR 
+        c.last_name ILIKE $${paramIndex} OR 
+        c.national_id ILIKE $${paramIndex} OR
+        c.account_number ILIKE $${paramIndex} OR
+        l.loan_code ILIKE $${paramIndex}
+      )`;
+      params.push(`%${search}%`);
+      paramIndex++;
+    }
+
+    const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100);
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const offset = (page - 1) * limit;
+
+    const baseJoins = `
       FROM loans l
       JOIN clients c ON l.client_id = c.id
       JOIN loan_products lp ON l.product_id = lp.id
       LEFT JOIN users u_app ON l.applied_by = u_app.id
       LEFT JOIN users u_apr ON l.approved_by = u_apr.id
       LEFT JOIN users u_dis ON l.disbursed_by = u_dis.id
+      LEFT JOIN users u_bcc ON l.bcc_reviewed_by = u_bcc.id
+      LEFT JOIN users u_bm ON l.bm_reviewed_by = u_bm.id
       ${whereClause}
+    `;
+
+    const selectFields = `
+      SELECT 
+        l.*,
+        c.first_name,
+        c.last_name,
+        c.national_id,
+        c.account_number,
+        c.phone,
+        lp.name AS product_name,
+        lp.calculation_method,
+        lp.interest_rate,
+        u_app.full_name AS applied_by_name,
+        u_apr.full_name AS approved_by_name,
+        u_dis.full_name AS disbursed_by_name,
+        u_bcc.full_name AS bcc_reviewed_by_name,
+        u_bm.full_name AS bm_reviewed_by_name
+    `;
+
+    if (hasPagination) {
+      const countQuery = `SELECT COUNT(*) FROM loans l JOIN clients c ON l.client_id = c.id ${whereClause};`;
+      const dataQuery = `
+        ${selectFields}
+        ${baseJoins}
+        ORDER BY l.applied_at DESC
+        LIMIT $${paramIndex} OFFSET $${paramIndex + 1};
+      `;
+      const [countRes, dataRes] = await Promise.all([
+        query(countQuery, params),
+        query(dataQuery, [...params, limit, offset]),
+      ]);
+      const total = parseInt(countRes.rows[0].count, 10);
+      return res.status(200).json({
+        count: dataRes.rows.length,
+        total,
+        page,
+        limit,
+        total_pages: Math.ceil(total / limit) || 1,
+        loans: dataRes.rows,
+      });
+    }
+
+    const selectQuery = `
+      ${selectFields}
+      ${baseJoins}
       ORDER BY l.applied_at DESC;
     `;
 
@@ -542,7 +909,7 @@ export const getLoans = async (req, res, next) => {
 };
 
 /**
- * 8. Get Loan by ID (including schedule array and repayments)
+ * 8. Get Loan by ID (including schedule array, repayments, collaterals, and guarantors)
  */
 export const getLoanById = async (req, res, next) => {
   try {
@@ -554,6 +921,7 @@ export const getLoanById = async (req, res, next) => {
         c.first_name,
         c.last_name,
         c.national_id,
+        c.account_number,
         c.phone,
         c.email,
         lp.name AS product_name,
@@ -564,13 +932,17 @@ export const getLoanById = async (req, res, next) => {
         lp.grace_period_days,
         u_app.full_name AS applied_by_name,
         u_apr.full_name AS approved_by_name,
-        u_dis.full_name AS disbursed_by_name
+        u_dis.full_name AS disbursed_by_name,
+        u_bcc.full_name AS bcc_reviewed_by_name,
+        u_bm.full_name AS bm_reviewed_by_name
        FROM loans l
        JOIN clients c ON l.client_id = c.id
        JOIN loan_products lp ON l.product_id = lp.id
        LEFT JOIN users u_app ON l.applied_by = u_app.id
        LEFT JOIN users u_apr ON l.approved_by = u_apr.id
        LEFT JOIN users u_dis ON l.disbursed_by = u_dis.id
+       LEFT JOIN users u_bcc ON l.bcc_reviewed_by = u_bcc.id
+       LEFT JOIN users u_bm ON l.bm_reviewed_by = u_bm.id
        WHERE l.id = $1`,
       [id]
     );
@@ -581,44 +953,53 @@ export const getLoanById = async (req, res, next) => {
 
     const loan = loanRes.rows[0];
 
-    // Schedules
-    const scheduleRes = await query(
-      `SELECT * FROM loan_schedules 
-       WHERE loan_id = $1 
-       ORDER BY installment_no ASC`,
-      [id]
-    );
-
-    // Repayments
-    const repaymentsRes = await query(
-      `SELECT r.*, u.full_name AS received_by_name 
-       FROM repayments r
-       LEFT JOIN users u ON r.received_by = u.id
-       WHERE r.loan_id = $1 
-       ORDER BY r.created_at DESC`,
-      [id]
-    );
+    // Fetch schedules, repayments, collaterals, and guarantors in parallel
+    const [scheduleRes, repaymentsRes, collateralRes, guarantorRes] = await Promise.all([
+      query(
+        `SELECT * FROM loan_schedules 
+         WHERE loan_id = $1 
+         ORDER BY installment_no ASC`,
+        [id]
+      ),
+      query(
+        `SELECT r.*, u.full_name AS received_by_name 
+         FROM repayments r
+         LEFT JOIN users u ON r.received_by = u.id
+         WHERE r.loan_id = $1 
+         ORDER BY r.created_at DESC`,
+        [id]
+      ),
+      query(
+        `SELECT * FROM collaterals WHERE loan_id = $1 ORDER BY created_at ASC`,
+        [id]
+      ),
+      query(
+        `SELECT * FROM loan_guarantors WHERE loan_id = $1 ORDER BY guarantor_number ASC`,
+        [id]
+      ),
+    ]);
 
     return res.status(200).json({
       loan,
       schedules: scheduleRes.rows,
       repayments: repaymentsRes.rows,
+      collaterals: collateralRes.rows,
+      guarantors: guarantorRes.rows,
     });
   } catch (err) {
     next(err);
   }
 };
 
-export default {
-  createLoanProduct,
-  getLoanProducts,
-  applyForLoan,
-  approveLoan,
-  rejectLoan,
-  disburseLoan,
-  getLoans,
-  getLoanById,
+/**
+ * 9. Legacy Loan Approval & Rejection aliases for backward compatibility
+ */
+export const approveLoan = bccReviewLoan;
+export const rejectLoan = async (req, res, next) => {
+  req.body.action = 'reject';
+  return bccReviewLoan(req, res, next);
 };
+
 export const updateLoanProduct = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -632,6 +1013,7 @@ export const updateLoanProduct = async (req, res, next) => {
     );
 
     if (result.rows.length === 0) return res.status(404).json({ error: 'Product not found.' });
+    invalidateCache('products:');
     res.status(200).json({ message: 'Product updated', product: result.rows[0] });
   } catch (err) { next(err); }
 };
@@ -639,13 +1021,28 @@ export const updateLoanProduct = async (req, res, next) => {
 export const deleteLoanProduct = async (req, res, next) => {
   try {
     const { id } = req.params;
-    // Soft delete (recommended) - just mark as inactive
     const result = await query(
       `UPDATE loan_products SET is_active = false WHERE id = $1 RETURNING *`,
       [id]
     );
 
     if (result.rows.length === 0) return res.status(404).json({ error: 'Product not found.' });
+    invalidateCache('products:');
     res.status(200).json({ message: 'Product deactivated', product: result.rows[0] });
   } catch (err) { next(err); }
+};
+
+export default {
+  createLoanProduct,
+  getLoanProducts,
+  applyForLoan,
+  bccReviewLoan,
+  bmReviewLoan,
+  approveLoan,
+  rejectLoan,
+  disburseLoan,
+  getLoans,
+  getLoanById,
+  updateLoanProduct,
+  deleteLoanProduct,
 };

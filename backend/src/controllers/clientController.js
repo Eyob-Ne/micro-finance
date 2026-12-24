@@ -32,6 +32,8 @@ const uploadToSupabase = async (file, fileType, identifier) => {
   return urlData.publicUrl;
 };
 
+const ACCOUNT_NUMBER_REGEX = /^\d{8,12}$/;
+
 /**
  * Create a new client with optional KYC documents upload
  */
@@ -43,24 +45,41 @@ export const createClient = async (req, res, next) => {
       phone,
       email,
       national_id,
+      account_number,
       address,
       dob,
       gender,
     } = req.body;
 
-    if (!first_name || !last_name || !national_id) {
+    const cleanAccountNumber = account_number !== undefined && account_number !== null
+      ? String(account_number).trim()
+      : '';
+
+    if (!first_name || !last_name || !national_id || !cleanAccountNumber) {
       return res.status(400).json({
-        error: 'first_name, last_name, and national_id are required fields.',
+        error: 'first_name, last_name, national_id, and account_number are required fields.',
       });
     }
 
-    // Check uniqueness of national_id
+    if (!ACCOUNT_NUMBER_REGEX.test(cleanAccountNumber)) {
+      return res.status(400).json({
+        error: 'Account number must contain digits only and be 8 to 12 digits long.',
+      });
+    }
+
+    // Check uniqueness of national_id and account_number in a single query
     const existing = await query(
-      'SELECT id FROM clients WHERE national_id = $1',
-      [national_id.trim()]
+      'SELECT id, national_id, account_number FROM clients WHERE national_id = $1 OR account_number = $2',
+      [national_id.trim(), cleanAccountNumber]
     );
 
     if (existing.rows.length > 0) {
+      const match = existing.rows[0];
+      if (match.account_number === cleanAccountNumber) {
+        return res.status(409).json({
+          error: `Account number '${cleanAccountNumber}' is already assigned to another client.`,
+        });
+      }
       return res.status(409).json({
         error: `A client with National ID '${national_id}' is already registered.`,
       });
@@ -94,6 +113,7 @@ export const createClient = async (req, res, next) => {
         phone,
         email,
         national_id,
+        account_number,
         address,
         dob,
         gender,
@@ -103,7 +123,7 @@ export const createClient = async (req, res, next) => {
         is_active,
         created_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, NOW())
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, true, NOW())
       RETURNING *;
     `;
 
@@ -113,6 +133,7 @@ export const createClient = async (req, res, next) => {
       phone ? phone.trim() : null,
       email ? email.trim().toLowerCase() : null,
       national_id.trim(),
+      cleanAccountNumber,
       address ? address.trim() : null,
       dob || null,
       gender || null,
@@ -124,12 +145,12 @@ export const createClient = async (req, res, next) => {
     const clientResult = await query(insertClientQuery, clientValues);
     const newClient = clientResult.rows[0];
 
-    // Automatically initialize a standard savings account for the new client
+    // Automatically initialize a standard savings account using the client's unified account number
     const savingsResult = await query(
-      `INSERT INTO savings_accounts (client_id, balance, created_at)
-       VALUES ($1, 0, NOW())
-       RETURNING id, balance, created_at;`,
-      [newClient.id]
+      `INSERT INTO savings_accounts (client_id, account_number, balance, created_at)
+       VALUES ($1, $2, 0, NOW())
+       RETURNING id, account_number, balance, created_at;`,
+      [newClient.id, newClient.account_number]
     );
 
     // Record audit event
@@ -141,6 +162,7 @@ export const createClient = async (req, res, next) => {
       newClient.id,
       {
         national_id: newClient.national_id,
+        account_number: newClient.account_number,
         full_name: `${newClient.first_name} ${newClient.last_name}`,
         has_kyc_id: !!kyc_id_url,
         has_kyc_photo: !!kyc_photo_url,
@@ -154,6 +176,11 @@ export const createClient = async (req, res, next) => {
       savings_account: savingsResult.rows[0],
     });
   } catch (err) {
+    if (err?.code === '23505') {
+      return res.status(409).json({
+        error: 'A client with this National ID or Account Number already exists.',
+      });
+    }
     next(err);
   }
 };
@@ -174,40 +201,42 @@ export const getClients = async (req, res, next) => {
 
     if (search) {
       whereClause += ` AND (
-        first_name ILIKE $${paramIndex} OR 
-        last_name ILIKE $${paramIndex} OR 
-        phone ILIKE $${paramIndex} OR 
-        national_id ILIKE $${paramIndex}
+        c.first_name ILIKE $${paramIndex} OR 
+        c.last_name ILIKE $${paramIndex} OR 
+        c.phone ILIKE $${paramIndex} OR 
+        c.national_id ILIKE $${paramIndex} OR
+        c.account_number ILIKE $${paramIndex}
       )`;
       params.push(`%${search}%`);
       paramIndex++;
     }
 
-    if (req.query.is_active !== undefined) {
-      whereClause += ` AND is_active = $${paramIndex}`;
+    if (req.query.is_active !== undefined && req.query.is_active !== '') {
+      whereClause += ` AND c.is_active = $${paramIndex}`;
       params.push(req.query.is_active === 'true');
       paramIndex++;
     }
 
-    // Count total query
-    const countQuery = `SELECT COUNT(*) FROM clients ${whereClause};`;
-    const countRes = await query(countQuery, params);
-    const total = parseInt(countRes.rows[0].count, 10);
-
-    // Data query
+    // Run count + data queries in parallel
+    const countQuery = `SELECT COUNT(*) FROM clients c ${whereClause};`;
     const dataQuery = `
       SELECT 
         c.*,
-        COALESCE(s.balance, 0) AS savings_balance
+        COALESCE(s.balance, 0) AS savings_balance,
+        COALESCE(c.account_number, s.account_number) AS account_number
       FROM clients c
       LEFT JOIN savings_accounts s ON s.client_id = c.id
       ${whereClause}
       ORDER BY c.created_at DESC
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1};
     `;
-    params.push(limit, offset);
+    const dataParams = [...params, limit, offset];
 
-    const dataRes = await query(dataQuery, params);
+    const [countRes, dataRes] = await Promise.all([
+      query(countQuery, params),
+      query(dataQuery, dataParams),
+    ]);
+    const total = parseInt(countRes.rows[0].count, 10);
 
     return res.status(200).json({
       total,
@@ -244,34 +273,35 @@ export const getClientById = async (req, res, next) => {
 
     const client = clientRes.rows[0];
 
-    // Get savings account(s)
-    const savingsRes = await query(
-      `SELECT id, balance, created_at 
-       FROM savings_accounts 
-       WHERE client_id = $1 
-       ORDER BY created_at ASC`,
-      [id]
-    );
-
-    // Get active loans
-    const loansRes = await query(
-      `SELECT 
-        l.id,
-        l.product_id,
-        lp.name AS product_name,
-        l.principal,
-        l.interest_amount,
-        l.total_repayable,
-        l.status,
-        l.applied_at,
-        l.approved_at,
-        l.disbursed_at
-       FROM loans l
-       LEFT JOIN loan_products lp ON l.product_id = lp.id
-       WHERE l.client_id = $1 AND l.status IN ('pending', 'approved', 'disbursed')
-       ORDER BY l.applied_at DESC`,
-      [id]
-    );
+    // Fetch savings account and active loans in parallel
+    const [savingsRes, loansRes] = await Promise.all([
+      query(
+        `SELECT id, COALESCE(account_number, $2) AS account_number, balance, created_at 
+         FROM savings_accounts 
+         WHERE client_id = $1 
+         ORDER BY created_at ASC`,
+        [id, client.account_number]
+      ),
+      query(
+        `SELECT 
+          l.id,
+          l.loan_code,
+          l.product_id,
+          lp.name AS product_name,
+          l.principal,
+          l.interest_amount,
+          l.total_repayable,
+          l.status,
+          l.applied_at,
+          l.approved_at,
+          l.disbursed_at
+         FROM loans l
+         LEFT JOIN loan_products lp ON l.product_id = lp.id
+         WHERE l.client_id = $1 AND l.status IN ('pending', 'approved', 'disbursed')
+         ORDER BY l.applied_at DESC`,
+        [id]
+      ),
+    ]);
 
     return res.status(200).json({
       client,
@@ -295,6 +325,7 @@ export const updateClient = async (req, res, next) => {
       phone,
       email,
       national_id,
+      account_number,
       address,
       dob,
       gender,
@@ -307,6 +338,18 @@ export const updateClient = async (req, res, next) => {
       return res.status(404).json({ error: 'Client not found.' });
     }
     const current = existingRes.rows[0];
+
+    // Immutability check: account_number can never be changed after registration
+    if (
+      account_number !== undefined &&
+      account_number !== null &&
+      String(account_number).trim() !== '' &&
+      String(account_number).trim() !== current.account_number
+    ) {
+      return res.status(400).json({
+        error: 'Account number cannot be changed after client registration.',
+      });
+    }
 
     // Check national_id collision if changed
     if (national_id && national_id.trim() !== current.national_id) {

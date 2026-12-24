@@ -3,5 +3,76 @@
 @tailwind utilities;
 
 @layer base {
-  body { @apply bg-gray-50 text-gray-900 antialiased; }
+  body {
+    @apply bg-gray-50 text-gray-900 antialiased transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100;
+  }
+
+  /* Ensure select options remain legible in dark mode */
+  .dark select option {
+    background-color: #0f172a;
+    color: #f1f5f9;
+  }
+}
+
+/* Global Dark Mode surface overrides for existing light components while keeping print vouchers strictly white */
+.dark .bg-white:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  background-color: #0f172a;
+}
+
+.dark .bg-slate-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-slate-50\/80:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-slate-50\/60:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-slate-50\/50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-gray-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  background-color: #1e293b;
+}
+
+.dark .bg-slate-100:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  background-color: #1e293b;
+}
+
+.dark .text-slate-900:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .text-slate-950:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .text-gray-900:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  color: #f1f5f9;
+}
+
+.dark .text-slate-800:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .text-slate-700:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .text-gray-700:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  color: #cbd5e1;
+}
+
+.dark .text-slate-600:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .text-slate-500:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .text-gray-600:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .text-gray-500:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  color: #94a3b8;
+}
+
+.dark .border-slate-100:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .border-slate-200:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .border-slate-200\/70:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .border-slate-200\/80:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .border-gray-100:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .border-gray-200:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .border-gray-300:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  border-color: #334155;
+}
+
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e293b;
+}
+
+.dark input:not([type='checkbox']):not([type='radio']),
+.dark select,
+.dark textarea {
+  color-scheme: dark;
+}
+
+/* Strictly preserve white paper appearance for printable vouchers & demand notices even in dark mode */
+#printable-receipt,
+#printable-demand-notice {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
 }

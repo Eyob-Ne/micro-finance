@@ -16,17 +16,21 @@ import {
   Building2,
   PanelLeftClose,
   PanelLeftOpen,
+  Scale,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 
 // Define which links each role is allowed to see
 const NAV_LINKS = {
   admin: [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/branches', label: 'Branches', icon: Building2 },
     { to: '/users', label: 'Users', icon: UserCog },
     { to: '/clients', label: 'Clients', icon: Users },
     { to: '/loans', label: 'Loans', icon: Wallet },
     { to: '/repayments', label: 'Repayments', icon: CreditCard },
+    { to: '/arrears', label: 'PAR & Arrears', icon: Scale },
     { to: '/savings', label: 'Savings', icon: PiggyBank },
     { to: '/reports', label: 'Reports', icon: FileBarChart },
     { to: '/audit-logs', label: 'Audit Logs', icon: ShieldCheck },
@@ -35,6 +39,7 @@ const NAV_LINKS = {
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/clients', label: 'Clients', icon: Users },
     { to: '/loans', label: 'Loans', icon: Wallet },
+    { to: '/arrears', label: 'PAR & Arrears', icon: Scale },
     { to: '/reports', label: 'Reports', icon: FileBarChart },
   ],
   cashier: [
@@ -47,6 +52,20 @@ const NAV_LINKS = {
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/clients', label: 'Clients', icon: Users },
     { to: '/loans', label: 'Loans', icon: Wallet },
+    { to: '/repayments', label: 'Repayments', icon: CreditCard },
+    { to: '/arrears', label: 'PAR & Arrears', icon: Scale },
+  ],
+  bcc: [
+    { to: '/dashboard', label: 'BCC Dashboard', icon: LayoutDashboard },
+    { to: '/loans', label: 'Loan Reviews', icon: Wallet },
+    { to: '/arrears', label: 'PAR & Arrears', icon: Scale },
+    { to: '/clients', label: 'Clients', icon: Users },
+    { to: '/reports', label: 'Reports', icon: FileBarChart },
+  ],
+  customer: [
+    { to: '/dashboard', label: 'My Dashboard', icon: LayoutDashboard },
+    { to: '/loans', label: 'My Loans', icon: Wallet },
+    { to: '/savings', label: 'My Savings', icon: PiggyBank },
     { to: '/repayments', label: 'Repayments', icon: CreditCard },
   ],
 };
@@ -87,7 +106,7 @@ export default function Home() {
   const hide = collapsed ? 'lg:hidden' : '';
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-100 text-slate-900">
+    <div className="flex h-screen overflow-hidden bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       {/* Mobile backdrop */}
       <div
         onClick={() => setSidebarOpen(false)}
@@ -183,11 +202,11 @@ export default function Home() {
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header: fixed at the top, only the content below scrolls */}
-        <header className="z-30 flex h-16 shrink-0 items-center gap-3 border-b border-slate-200/70 bg-white/80 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
+        <header className="z-30 flex h-16 shrink-0 items-center gap-3 border-b border-slate-200/70 bg-white/80 px-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90 sm:px-6 lg:px-8">
           <button
             onClick={() => setSidebarOpen(true)}
             aria-label="Open menu"
-            className="rounded-xl p-2.5 text-slate-600 transition hover:bg-slate-100 lg:hidden"
+            className="rounded-xl p-2.5 text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
           >
             <Menu className="h-5 w-5" />
           </button>
@@ -195,31 +214,32 @@ export default function Home() {
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="hidden rounded-xl p-2.5 text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700 lg:block"
+            className="hidden rounded-xl p-2.5 text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-emerald-400 lg:block"
           >
             {collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
           </button>
 
           <div className="min-w-0">
-            <h2 className="truncate text-base font-bold text-slate-900 sm:text-lg">{pageTitle}</h2>
-            <p className="hidden text-xs text-slate-500 sm:block">
+            <h2 className="truncate text-base font-bold text-slate-900 dark:text-slate-100 sm:text-lg">{pageTitle}</h2>
+            <p className="hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
               Welcome back, {firstName} &middot; {today}
             </p>
           </div>
 
-          {/* Top-right clickable avatar/name and dropdown */}
-          <div className="relative ml-auto">
+          {/* Top-right theme toggle + clickable avatar/name and dropdown */}
+          <div className="relative ml-auto flex items-center gap-2 sm:gap-3">
+            <ThemeToggle />
             <button
               onClick={() => setProfileDropdownOpen((prev) => !prev)}
               aria-label="User menu"
               aria-expanded={profileDropdownOpen}
-              className="flex items-center gap-3 rounded-2xl p-1.5 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="flex items-center gap-3 rounded-2xl p-1.5 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:bg-slate-800"
             >
               <div className="hidden flex-col items-end sm:flex">
-                <span className="text-sm font-semibold leading-tight text-slate-900">{displayName}</span>
-                <span className="text-xs text-slate-500">{user?.email || roleLabel}</span>
+                <span className="text-sm font-semibold leading-tight text-slate-900 dark:text-slate-100">{displayName}</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">{user?.email || roleLabel}</span>
               </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 text-sm font-bold text-white shadow-md ring-2 ring-white">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 text-sm font-bold text-white shadow-md ring-2 ring-white dark:ring-slate-800">
                 {initial}
               </div>
             </button>

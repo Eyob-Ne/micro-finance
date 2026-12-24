@@ -14,9 +14,11 @@ import {
   HandCoins,
   Phone,
   Receipt,
+  Calculator,
 } from 'lucide-react';
 import api from '../../api/axios.js';
 import { useAuth } from '../../context/AuthContext.jsx';
+import DailyReconciliationModal from '../../components/DailyReconciliationModal.jsx';
 
 /* Cashier brand: indigo + cyan, with a warm orange for "due today" */
 const TONES = {
@@ -92,21 +94,23 @@ export default function CashierDashboard() {
   const [collections, setCollections] = useState(null);
   const [schedule, setSchedule] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showReconModal, setShowReconModal] = useState(false);
 
   const fetchData = async () => {
     setLoading(true);
-    try {
-      const [collRes, schedRes] = await Promise.all([
-        api.get('/reports/collections'),
-        api.get('/reports/schedule'),
-      ]);
-      setCollections(collRes.data || null);
-      setSchedule(schedRes.data || null);
-    } catch (error) {
-      toast.error('Failed to load cashier statistics');
-    } finally {
-      setLoading(false);
-    }
+    // Load collections summary independently so UI unlocks before schedule details finish
+    const collPromise = api
+      .get('/reports/collections')
+      .then((collRes) => setCollections(collRes.data || null))
+      .catch(() => toast.error('Failed to load cashier statistics'))
+      .finally(() => setLoading(false));
+
+    const schedPromise = api
+      .get('/reports/schedule')
+      .then((schedRes) => setSchedule(schedRes.data || null))
+      .catch(() => {});
+
+    await Promise.allSettled([collPromise, schedPromise]);
   };
 
   useEffect(() => {
@@ -143,14 +147,24 @@ export default function CashierDashboard() {
             </span>
             <h1 className="mt-4 text-2xl font-extrabold tracking-tight sm:text-3xl">Hello, {firstName}</h1>
             <p className="mt-2 max-w-md text-indigo-100/85">Process payments and manage daily collections.</p>
-            <button
-              onClick={fetchData}
-              disabled={loading}
-              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-4 py-2.5 text-sm font-bold text-indigo-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              {loading ? 'Refreshing...' : 'Refresh'}
-            </button>
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <button
+                onClick={fetchData}
+                disabled={loading}
+                className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-4 py-2.5 text-sm font-bold text-indigo-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                {loading ? 'Refreshing...' : 'Refresh'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowReconModal(true)}
+                className="inline-flex items-center gap-2 rounded-xl bg-white/20 border border-white/30 px-4 py-2.5 text-sm font-bold text-white shadow-lg backdrop-blur-sm transition hover:bg-white/30"
+              >
+                <Calculator className="h-4 w-4 text-cyan-300" />
+                Daily EOD Reconciliation
+              </button>
+            </div>
           </div>
 
           <div className="w-full max-w-sm rounded-2xl border border-white/20 bg-white/10 p-5 backdrop-blur-md">
@@ -316,6 +330,21 @@ export default function CashierDashboard() {
                 <ArrowRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-1 group-hover:text-slate-700" />
               </Link>
             ))}
+
+            <button
+              type="button"
+              onClick={() => setShowReconModal(true)}
+              className="w-full group flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-50 hover:shadow-md text-left"
+            >
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow-md shadow-emerald-600/30">
+                <Calculator className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-emerald-950">Daily Cash Reconciliation</span>
+                <span className="block truncate text-xs text-emerald-700">End-of-day count & BM sign-off (FR-26)</span>
+              </span>
+              <ArrowRight className="h-4 w-4 text-emerald-600 transition group-hover:translate-x-1" />
+            </button>
           </div>
 
           {/* Recent collections */}
@@ -353,6 +382,13 @@ export default function CashierDashboard() {
           </div>
         </div>
       </section>
+
+      {/* Daily Reconciliation Modal */}
+      <DailyReconciliationModal
+        isOpen={showReconModal}
+        onClose={() => setShowReconModal(false)}
+        onSubmitted={fetchData}
+      />
     </div>
   );
 }

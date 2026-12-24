@@ -11,6 +11,16 @@ import {
   BarChart3,
   Users,
   LineChart,
+  Calculator,
+  FileCheck,
+  X,
+  Clock,
+  ShieldCheck,
+  CheckCircle2,
+  DollarSign,
+  Building,
+  UserCheck,
+  Loader2,
 } from 'lucide-react';
 import api from '../../api/axios.js';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -42,9 +52,9 @@ const ACTIONS = [
     glow: 'shadow-violet-500/30',
   },
   {
-    to: '/repayments',
-    label: 'Follow up overdue',
-    hint: 'See who is past due',
+    to: '/arrears',
+    label: 'PAR & Arrears',
+    hint: 'Aging buckets & recovery',
     icon: AlertTriangle,
     tile: 'from-rose-500 to-red-600',
     glow: 'shadow-rose-500/30',
@@ -99,20 +109,61 @@ export default function ManagerDashboard() {
   const [portfolio, setPortfolio] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // Reconciliation State (FR-26)
+  const [reconciliations, setReconciliations] = useState([]);
+  const [recFilter, setRecFilter] = useState('submitted');
+  const [recLoading, setRecLoading] = useState(false);
+  const [selectedRec, setSelectedRec] = useState(null);
+  const [bmNotes, setBmNotes] = useState('');
+  const [signingOff, setSigningOff] = useState(false);
+
+  const fetchReconciliations = async () => {
+    setRecLoading(true);
+    try {
+      const res = await api.get('/reconciliation');
+      setReconciliations(res.data?.reconciliations || []);
+    } catch (err) {
+      // Quiet fail if not accessible
+    } finally {
+      setRecLoading(false);
+    }
+  };
+
+  const handleSignOff = async (action) => {
+    if (!selectedRec) return;
+    setSigningOff(true);
+    try {
+      const res = await api.put(`/reconciliation/${selectedRec.id}/sign-off`, {
+        action,
+        bm_notes: bmNotes.trim(),
+      });
+      toast.success(res.data.message || `Reconciliation ${action} successfully`);
+      setSelectedRec(null);
+      setBmNotes('');
+      fetchReconciliations();
+    } catch (err) {
+      toast.error(err.response?.data?.error || `Failed to ${action} reconciliation`);
+    } finally {
+      setSigningOff(false);
+    }
+  };
+
   const fetchData = async () => {
     setLoading(true);
-    try {
-      const [dashRes, portRes] = await Promise.all([
-        api.get('/reports/dashboard'),
-        api.get('/reports/portfolio'),
-      ]);
-      setStats(dashRes.data || {});
-      setPortfolio(portRes.data || null);
-    } catch (error) {
-      toast.error('Failed to load manager statistics');
-    } finally {
-      setLoading(false);
-    }
+    // Load KPI summary first so the dashboard renders immediately without waiting on portfolio/reconciliations
+    const dashPromise = api
+      .get('/reports/dashboard')
+      .then((dashRes) => setStats(dashRes.data || {}))
+      .catch(() => toast.error('Failed to load manager statistics'))
+      .finally(() => setLoading(false));
+
+    const portPromise = api
+      .get('/reports/portfolio')
+      .then((portRes) => setPortfolio(portRes.data || null))
+      .catch(() => {});
+
+    fetchReconciliations();
+    await Promise.allSettled([dashPromise, portPromise]);
   };
 
   useEffect(() => {
@@ -344,6 +395,286 @@ export default function ManagerDashboard() {
           )}
         </div>
       </section>
+
+      {/* Daily Teller Cash Reconciliations Section (FR-26) */}
+      <section className="rounded-3xl border border-slate-200/70 bg-white p-6 shadow-sm space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-100 text-purple-700">
+                <Calculator className="h-5 w-5" />
+              </span>
+              <h2 className="text-lg font-bold text-slate-900">Daily Teller Cash Reconciliations (EOD)</h2>
+              <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-bold text-purple-800">
+                FR-26
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Branch Manager daily cash verification, difference certification, and EOD sign-off.
+            </p>
+          </div>
+
+          {/* Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { id: 'submitted', label: 'Pending Sign-Off' },
+              { id: 'all', label: 'All' },
+              { id: 'approved', label: 'Approved' },
+              { id: 'rejected', label: 'Rejected' },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setRecFilter(f.id)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  recFilter === f.id
+                    ? 'bg-purple-600 text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={fetchReconciliations}
+              className="rounded-xl border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 transition"
+              title="Refresh reconciliations"
+            >
+              <RefreshCw className={`h-4 w-4 ${recLoading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+
+        {/* Table / List */}
+        {recLoading ? (
+          <div className="py-10 text-center text-xs text-slate-400">Loading reconciliations...</div>
+        ) : reconciliations.filter((r) => recFilter === 'all' || r.status === recFilter).length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-200 py-10 text-center">
+            <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500" />
+            <p className="mt-2 text-sm font-semibold text-slate-700">No reconciliations in this view</p>
+            <p className="text-xs text-slate-400">
+              {recFilter === 'submitted' ? 'All submitted teller reconciliations have been signed off.' : 'No records found.'}
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-2xl border border-slate-200/70">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 font-semibold text-slate-600 border-b border-slate-200/70">
+                <tr>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">Teller & Branch</th>
+                  <th className="px-4 py-3 text-right">Opening Cash</th>
+                  <th className="px-4 py-3 text-right">In / Out</th>
+                  <th className="px-4 py-3 text-right">System Book</th>
+                  <th className="px-4 py-3 text-right">Actual Counted</th>
+                  <th className="px-4 py-3 text-right">Variance</th>
+                  <th className="px-4 py-3 text-center">Status</th>
+                  <th className="px-4 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {reconciliations
+                  .filter((r) => recFilter === 'all' || r.status === recFilter)
+                  .map((rec) => {
+                    const diff = Number(rec.difference || 0);
+                    return (
+                      <tr key={rec.id} className="hover:bg-slate-50/60 transition">
+                        <td className="px-4 py-3 font-semibold text-slate-900">
+                          {rec.reconciliation_date ? new Date(rec.reconciliation_date).toLocaleDateString() : 'N/A'}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-900">{rec.teller_name}</div>
+                          <div className="text-[11px] text-slate-400">{rec.branch_name || 'Main Branch'}</div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-medium text-slate-600">
+                          ETB {Number(rec.opening_cash || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <span className="font-medium text-emerald-600">
+                            +{(Number(rec.total_repayments_cash || 0) + Number(rec.total_savings_deposits_cash || 0)).toLocaleString(undefined, { minimumFractionDigits: 0 })}
+                          </span>
+                          {' / '}
+                          <span className="font-medium text-rose-600">
+                            -{(Number(rec.total_disbursements_cash || 0) + Number(rec.total_savings_withdrawals_cash || 0)).toLocaleString(undefined, { minimumFractionDigits: 0 })}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold text-slate-800">
+                          ETB {Number(rec.system_calculated_cash || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-4 py-3 text-right font-bold text-slate-900">
+                          ETB {Number(rec.actual_cash_counted || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <span
+                            className={`inline-block font-extrabold px-2 py-0.5 rounded text-[11px] ${
+                              diff === 0
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : diff > 0
+                                ? 'bg-sky-100 text-sky-800'
+                                : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {diff > 0 ? `+${diff.toFixed(2)}` : diff.toFixed(2)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                              rec.status === 'approved'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : rec.status === 'rejected'
+                                ? 'bg-rose-100 text-rose-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {rec.status === 'approved' ? (
+                              <CheckCircle2 className="h-3 w-3" />
+                            ) : rec.status === 'rejected' ? (
+                              <AlertTriangle className="h-3 w-3" />
+                            ) : (
+                              <Clock className="h-3 w-3" />
+                            )}
+                            {rec.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedRec(rec);
+                              setBmNotes(rec.bm_notes || '');
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm hover:bg-purple-700 transition"
+                          >
+                            <UserCheck className="h-3.5 w-3.5" />
+                            Sign-Off
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* BM Review & Sign-Off Modal */}
+      {selectedRec && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">
+          <div className="relative w-full max-w-lg rounded-3xl bg-white shadow-2xl overflow-hidden my-8">
+            <div className="flex items-center justify-between bg-gradient-to-r from-purple-900 to-indigo-900 px-6 py-5 text-white">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-purple-950">
+                  <UserCheck className="h-5 w-5" />
+                </span>
+                <div>
+                  <h3 className="text-base font-bold">Branch Manager EOD Sign-Off</h3>
+                  <p className="text-xs text-purple-200/80">Reconciliation for {selectedRec.teller_name}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedRec(null)}
+                className="rounded-full p-2 hover:bg-white/15 transition"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                <div>
+                  <span className="text-slate-400 block">Date</span>
+                  <span className="font-bold text-slate-800">
+                    {new Date(selectedRec.reconciliation_date).toLocaleDateString()}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Branch</span>
+                  <span className="font-bold text-slate-800">{selectedRec.branch_name || 'Main Branch'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">System Book Cash</span>
+                  <span className="font-bold text-slate-800">
+                    ETB {Number(selectedRec.system_calculated_cash || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Actual Physical Cash</span>
+                  <span className="font-bold text-emerald-700">
+                    ETB {Number(selectedRec.actual_cash_counted || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+              </div>
+
+              {/* Difference card */}
+              <div
+                className={`p-3 rounded-xl border flex items-center justify-between font-bold ${
+                  Number(selectedRec.difference) === 0
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : Number(selectedRec.difference) > 0
+                    ? 'bg-sky-50 border-sky-200 text-sky-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                }`}
+              >
+                <span>Reconciliation Variance:</span>
+                <span>
+                  {Number(selectedRec.difference) > 0 ? `+ETB ` : `ETB `}
+                  {Number(selectedRec.difference || 0).toFixed(2)}
+                </span>
+              </div>
+
+              {selectedRec.notes && (
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                  <span className="font-bold text-slate-700 block mb-1">Teller Notes:</span>
+                  <p className="text-slate-600 italic">{selectedRec.notes}</p>
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Branch Manager Audit Remarks / Conditions:
+                </label>
+                <textarea
+                  rows={3}
+                  value={bmNotes}
+                  onChange={(e) => setBmNotes(e.target.value)}
+                  placeholder="e.g., Physical vault count verified and agreed with teller..."
+                  className="w-full rounded-xl border border-slate-300 p-2.5 outline-none focus:border-purple-600 text-xs"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedRec(null)}
+                  className="flex-1 rounded-xl border border-slate-200 py-2.5 font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={signingOff}
+                  onClick={() => handleSignOff('rejected')}
+                  className="flex-1 rounded-xl bg-rose-50 py-2.5 font-bold text-rose-600 hover:bg-rose-600 hover:text-white transition disabled:opacity-50"
+                >
+                  Reject / Flag
+                </button>
+                <button
+                  type="button"
+                  disabled={signingOff}
+                  onClick={() => handleSignOff('approved')}
+                  className="flex-1 rounded-xl bg-emerald-600 py-2.5 font-bold text-white hover:bg-emerald-700 transition disabled:opacity-50"
+                >
+                  {signingOff ? 'Signing...' : 'Approve & Sign Off'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

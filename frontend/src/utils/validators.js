@@ -1,6 +1,7 @@
 export const isValidPhone = (v) => /^(\+?251|0)?9\d{8}$/.test(v || '');
 export const isValidEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v || '');
 export const isValidNationalId = (v) => /^[A-Za-z0-9-]{5,30}$/.test(v || '');
+export const isValidAccountNumber = (v) => /^\d{8,12}$/.test(String(v || '').trim());
 export const isValidPassword = (v) => typeof v === 'string' && v.length >= 6 && v.length <= 72;
 export const isValidAmount = (v) => {
   const n = Number(v);

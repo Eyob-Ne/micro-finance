@@ -16,6 +16,7 @@ import {
   ExternalLink,
   Shield,
   Layers,
+  Hash,
 } from 'lucide-react';
 import api from '../../api/axios.js';
 
@@ -128,6 +129,10 @@ export default function ClientDetailPage() {
                       {client?.first_name} {client?.last_name}
                     </h1>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 font-mono font-bold text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-300">
+                        <Hash className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                        Account #: {client?.account_number || savings?.account_number || '—'}
+                      </span>
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 font-semibold text-slate-700">
                         <CreditCard className="h-3.5 w-3.5 text-slate-500" />
                         National ID: {client?.national_id || '—'}
@@ -269,14 +274,14 @@ export default function ClientDetailPage() {
                 </Link>
               </div>
 
-              <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50/60 to-teal-50/60 p-6 sm:flex-row sm:items-center sm:justify-between">
+              <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50/60 to-teal-50/60 p-6 dark:border-emerald-900/50 dark:from-emerald-950/40 dark:to-teal-950/40 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <span className="text-xs font-semibold text-emerald-800">Current Balance</span>
-                  <div className="mt-1 text-3xl font-extrabold text-emerald-950">
+                  <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">Current Balance</span>
+                  <div className="mt-1 text-3xl font-extrabold text-emerald-950 dark:text-white">
                     ETB {Number(savings?.balance || 0).toLocaleString()}
                   </div>
-                  <p className="mt-1 text-xs text-emerald-700">
-                    Account ID: #{savings?.id || '—'} &middot; Opened{' '}
+                  <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">
+                    Account #: <strong className="font-mono">{savings?.account_number || client?.account_number || '—'}</strong> &middot; Opened{' '}
                     {savings?.created_at ? new Date(savings.created_at).toLocaleDateString() : '—'}
                   </p>
                 </div>

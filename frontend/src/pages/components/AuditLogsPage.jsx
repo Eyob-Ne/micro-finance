@@ -79,13 +79,12 @@ export default function AuditLogsPage() {
   const [selectedAction, setSelectedAction] = useState('');
   const [q, setQ] = useState('');
 
-  const fetchLogs = async (pageNum = page, actionFilter = selectedAction) => {
+  const fetchLogs = async (pageNum = page, actionFilter = selectedAction, searchTerm = q) => {
     setLoading(true);
     try {
       const params = { page: pageNum, limit };
-      if (actionFilter) {
-        params.action = actionFilter;
-      }
+      if (actionFilter) params.action = actionFilter;
+      if (searchTerm && searchTerm.trim()) params.search = searchTerm.trim();
       const { data } = await api.get('/audit-logs', { params });
       const rawLogs = Array.isArray(data) ? data : data?.logs || data?.audit_logs || [];
       setLogs(rawLogs);
@@ -99,22 +98,23 @@ export default function AuditLogsPage() {
   };
 
   useEffect(() => {
-    fetchLogs(page, selectedAction);
-  }, [page, selectedAction]);
+    const timer = setTimeout(() => {
+      fetchLogs(page, selectedAction, q);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [page, selectedAction, q]);
 
   const handleActionChange = (newAction) => {
     setSelectedAction(newAction);
     setPage(1);
   };
 
-  const term = q.toLowerCase();
-  const filteredLogs = logs.filter((log) => {
-    if (!term) return true;
-    const actionMatch = String(log.action || '').toLowerCase().includes(term);
-    const userMatch = String(log.user_name || log.user_email || log.user_id || '').toLowerCase().includes(term);
-    const entityMatch = String(log.entity || log.table_name || '').toLowerCase().includes(term);
-    return actionMatch || userMatch || entityMatch;
-  });
+  const handleSearchChange = (value) => {
+    setQ(value);
+    setPage(1);
+  };
+
+  const filteredLogs = logs;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -140,9 +140,9 @@ export default function AuditLogsPage() {
             <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search user or table..."
+              placeholder="Search user, action, or table..."
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-11 pr-4 text-sm text-slate-900 placeholder-slate-400 shadow-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15"
             />
           </div>

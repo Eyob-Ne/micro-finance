@@ -14,13 +14,17 @@ export const openAccount = async (req, res, next) => {
       return res.status(400).json({ error: 'client_id is required.' });
     }
 
-    // Check client exists
-    const clientRes = await query('SELECT id, first_name, last_name, is_active FROM clients WHERE id = $1', [client_id]);
+    // Check client exists and retrieve unified account_number
+    const clientRes = await query(
+      'SELECT id, first_name, last_name, account_number, is_active FROM clients WHERE id = $1',
+      [client_id]
+    );
     if (clientRes.rows.length === 0) {
       return res.status(404).json({ error: 'Client not found.' });
     }
 
-    if (!clientRes.rows[0].is_active) {
+    const clientRow = clientRes.rows[0];
+    if (!clientRow.is_active) {
       return res.status(400).json({ error: 'Cannot open savings account for an inactive client.' });
     }
 
@@ -29,17 +33,20 @@ export const openAccount = async (req, res, next) => {
     if (existing.rows.length > 0) {
       return res.status(200).json({
         message: 'Client already has an active savings account.',
-        account: existing.rows[0],
+        account: {
+          ...existing.rows[0],
+          account_number: clientRow.account_number || existing.rows[0].account_number,
+        },
       });
     }
 
     const insertText = `
-      INSERT INTO savings_accounts (client_id, balance, created_at)
-      VALUES ($1, 0, NOW())
+      INSERT INTO savings_accounts (client_id, account_number, balance, created_at)
+      VALUES ($1, $2, 0, NOW())
       RETURNING *;
     `;
 
-    const result = await query(insertText, [client_id]);
+    const result = await query(insertText, [client_id, clientRow.account_number]);
     const newAccount = result.rows[0];
 
     const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip;
@@ -103,12 +110,14 @@ export const deposit = async (req, res, next) => {
     );
     const updatedAccount = updateRes.rows[0];
 
+    const receiptNumber = `SAV-DEP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+
     // Record transaction
     const txQuery = `
       INSERT INTO savings_transactions (
-        account_id, type, amount, payment_method, balance_after, recorded_by, created_at
+        account_id, type, amount, payment_method, balance_after, recorded_by, receipt_number, created_at
       )
-      VALUES ($1, 'deposit', $2, $3, $4, $5, NOW())
+      VALUES ($1, 'deposit', $2, $3, $4, $5, $6, NOW())
       RETURNING *;
     `;
     const txRes = await dbClient.query(txQuery, [
@@ -117,8 +126,19 @@ export const deposit = async (req, res, next) => {
       payment_method,
       newBalance,
       req.user.id,
+      receiptNumber,
     ]);
     const transaction = txRes.rows[0];
+
+    // Fetch client details
+    const clRes = await dbClient.query(
+      `SELECT c.first_name, c.last_name, c.national_id, c.account_number 
+       FROM clients c 
+       JOIN savings_accounts sa ON sa.client_id = c.id 
+       WHERE sa.id = $1`,
+      [account_id]
+    );
+    const clientData = clRes.rows[0];
 
     await dbClient.query('COMMIT');
 
@@ -130,9 +150,11 @@ export const deposit = async (req, res, next) => {
       transaction.id,
       {
         account_id,
+        account_number: clientData?.account_number || account.account_number,
         amount: depositAmount,
         balance_after: newBalance,
         payment_method,
+        receipt_number: receiptNumber,
       },
       clientIp
     );
@@ -141,6 +163,20 @@ export const deposit = async (req, res, next) => {
       message: 'Deposit completed successfully',
       account: updatedAccount,
       transaction,
+      receipt: {
+        receipt_number: receiptNumber,
+        transaction_type: 'Savings Cash Deposit',
+        client_name: `${clientData?.first_name || ''} ${clientData?.last_name || ''}`,
+        national_id: clientData?.national_id || '—',
+        account_number: clientData?.account_number || account.account_number || '—',
+        account_id: account_id,
+        amount: depositAmount,
+        balance_before: Number(account.balance),
+        balance_after: newBalance,
+        payment_method,
+        payment_date: new Date().toISOString(),
+        teller_name: req.user.full_name || 'Branch Teller',
+      },
     });
   } catch (err) {
     await dbClient.query('ROLLBACK');
@@ -201,12 +237,14 @@ export const withdraw = async (req, res, next) => {
     );
     const updatedAccount = updateRes.rows[0];
 
+    const receiptNumber = `SAV-WTH-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+
     // Record transaction
     const txQuery = `
       INSERT INTO savings_transactions (
-        account_id, type, amount, payment_method, balance_after, recorded_by, created_at
+        account_id, type, amount, payment_method, balance_after, recorded_by, receipt_number, created_at
       )
-      VALUES ($1, 'withdrawal', $2, $3, $4, $5, NOW())
+      VALUES ($1, 'withdrawal', $2, $3, $4, $5, $6, NOW())
       RETURNING *;
     `;
     const txRes = await dbClient.query(txQuery, [
@@ -215,8 +253,19 @@ export const withdraw = async (req, res, next) => {
       payment_method,
       newBalance,
       req.user.id,
+      receiptNumber,
     ]);
     const transaction = txRes.rows[0];
+
+    // Fetch client details
+    const clRes = await dbClient.query(
+      `SELECT c.first_name, c.last_name, c.national_id, c.account_number 
+       FROM clients c 
+       JOIN savings_accounts sa ON sa.client_id = c.id 
+       WHERE sa.id = $1`,
+      [account_id]
+    );
+    const clientData = clRes.rows[0];
 
     await dbClient.query('COMMIT');
 
@@ -228,9 +277,11 @@ export const withdraw = async (req, res, next) => {
       transaction.id,
       {
         account_id,
+        account_number: clientData?.account_number || account.account_number,
         amount: withdrawAmount,
         balance_after: newBalance,
         payment_method,
+        receipt_number: receiptNumber,
       },
       clientIp
     );
@@ -239,6 +290,20 @@ export const withdraw = async (req, res, next) => {
       message: 'Withdrawal completed successfully',
       account: updatedAccount,
       transaction,
+      receipt: {
+        receipt_number: receiptNumber,
+        transaction_type: 'Savings Cash Withdrawal',
+        client_name: `${clientData?.first_name || ''} ${clientData?.last_name || ''}`,
+        national_id: clientData?.national_id || '—',
+        account_number: clientData?.account_number || account.account_number || '—',
+        account_id: account_id,
+        amount: withdrawAmount,
+        balance_before: currentBalance,
+        balance_after: newBalance,
+        payment_method,
+        payment_date: new Date().toISOString(),
+        teller_name: req.user.full_name || 'Branch Teller',
+      },
     });
   } catch (err) {
     await dbClient.query('ROLLBACK');
@@ -256,7 +321,10 @@ export const getAccountByClient = async (req, res, next) => {
     const { clientId } = req.params;
 
     const accountRes = await query(
-      `SELECT sa.*, c.first_name, c.last_name, c.national_id, c.phone 
+      `SELECT sa.*, 
+              COALESCE(c.account_number, sa.account_number) AS account_number,
+              c.account_number AS client_account_number,
+              c.first_name, c.last_name, c.national_id, c.phone 
        FROM savings_accounts sa
        JOIN clients c ON sa.client_id = c.id
        WHERE sa.client_id = $1`,
@@ -269,15 +337,23 @@ export const getAccountByClient = async (req, res, next) => {
 
     const account = accountRes.rows[0];
 
-    // Fetch recent 20 transactions
+    // Fetch recent 20 transactions (supports optional search)
+    const search = req.query.search ? req.query.search.trim() : '';
+    let txWhere = 'WHERE st.account_id = $1';
+    const txParams = [account.id];
+    if (search) {
+      txWhere += ` AND (st.receipt_number ILIKE $2 OR st.type ILIKE $2 OR st.payment_method ILIKE $2)`;
+      txParams.push(`%${search}%`);
+    }
+
     const txRes = await query(
       `SELECT st.*, u.full_name AS recorded_by_name
        FROM savings_transactions st
        LEFT JOIN users u ON st.recorded_by = u.id
-       WHERE st.account_id = $1
+       ${txWhere}
        ORDER BY st.created_at DESC
-       LIMIT 20;`,
-      [account.id]
+       LIMIT 50;`,
+      txParams
     );
 
     return res.status(200).json({
@@ -290,7 +366,7 @@ export const getAccountByClient = async (req, res, next) => {
 };
 
 /**
- * 5. Get Paginated Transaction History for an Account
+ * 5. Get Paginated Transaction History for an Account (with backend search)
  */
 export const getTransactionHistory = async (req, res, next) => {
   try {
@@ -298,6 +374,8 @@ export const getTransactionHistory = async (req, res, next) => {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 15, 1), 100);
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const offset = (page - 1) * limit;
+    const search = req.query.search ? req.query.search.trim() : '';
+    const txType = req.query.type ? req.query.type.trim() : '';
 
     // Verify account exists
     const accountCheck = await query('SELECT id FROM savings_accounts WHERE id = $1', [accountId]);
@@ -305,27 +383,39 @@ export const getTransactionHistory = async (req, res, next) => {
       return res.status(404).json({ error: 'Savings account not found.' });
     }
 
-    const countRes = await query(
-      'SELECT COUNT(*) FROM savings_transactions WHERE account_id = $1',
-      [accountId]
-    );
-    const total = parseInt(countRes.rows[0].count, 10);
+    let whereClause = 'WHERE st.account_id = $1';
+    const params = [accountId];
+    let i = 2;
 
-    const txRes = await query(
-      `SELECT st.*, u.full_name AS recorded_by_name
-       FROM savings_transactions st
-       LEFT JOIN users u ON st.recorded_by = u.id
-       WHERE st.account_id = $1
-       ORDER BY st.created_at DESC
-       LIMIT $2 OFFSET $3;`,
-      [accountId, limit, offset]
-    );
+    if (search) {
+      whereClause += ` AND (st.receipt_number ILIKE $${i} OR st.type ILIKE $${i} OR st.payment_method ILIKE $${i})`;
+      params.push(`%${search}%`);
+      i++;
+    }
+    if (txType) {
+      whereClause += ` AND st.type = $${i++}`;
+      params.push(txType);
+    }
+
+    const [countRes, txRes] = await Promise.all([
+      query(`SELECT COUNT(*) FROM savings_transactions st ${whereClause}`, params),
+      query(
+        `SELECT st.*, u.full_name AS recorded_by_name
+         FROM savings_transactions st
+         LEFT JOIN users u ON st.recorded_by = u.id
+         ${whereClause}
+         ORDER BY st.created_at DESC
+         LIMIT $${i++} OFFSET $${i++};`,
+        [...params, limit, offset]
+      ),
+    ]);
+    const total = parseInt(countRes.rows[0].count, 10);
 
     return res.status(200).json({
       total,
       page,
       limit,
-      total_pages: Math.ceil(total / limit),
+      total_pages: Math.ceil(total / limit) || 1,
       transactions: txRes.rows,
     });
   } catch (err) {

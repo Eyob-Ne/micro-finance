@@ -24,7 +24,7 @@ export const recordRepayment = async (req, res, next) => {
 
     // Verify loan exists and is in disbursed state
     const loanRes = await dbClient.query(
-      `SELECT l.*, c.first_name, c.last_name 
+      `SELECT l.*, c.first_name, c.last_name, c.national_id, c.account_number 
        FROM loans l 
        JOIN clients c ON l.client_id = c.id 
        WHERE l.id = $1`,
@@ -88,14 +88,16 @@ export const recordRepayment = async (req, res, next) => {
       );
       updatedSchedules.push(updateScheduleRes.rows[0]);
 
-      // Insert into repayments table
+      const receiptNumber = `RCP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      // Insert into repayments table with receipt_number
       const insertRepaymentRes = await dbClient.query(
         `INSERT INTO repayments (
-          loan_id, schedule_id, amount, payment_method, received_by, created_at
+          loan_id, schedule_id, amount, payment_method, received_by, receipt_number, created_at
         )
-        VALUES ($1, $2, $3, $4, $5, NOW())
+        VALUES ($1, $2, $3, $4, $5, $6, NOW())
         RETURNING *;`,
-        [loan_id, schedule.id, allocation, payment_method, req.user.id]
+        [loan_id, schedule.id, allocation, payment_method, req.user.id, receiptNumber]
       );
       repaymentRecords.push(insertRepaymentRes.rows[0]);
 
@@ -119,6 +121,27 @@ export const recordRepayment = async (req, res, next) => {
       loanClosed = true;
     }
 
+    // Fetch remaining unpaid schedules total balance for this loan
+    const balRes = await dbClient.query(
+      `SELECT COALESCE(SUM(total_due + penalty_accrued - amount_paid), 0) AS remaining_balance
+       FROM loan_schedules
+       WHERE loan_id = $1 AND status != 'paid';`,
+      [loan_id]
+    );
+    const remainingBalance = round2(balRes.rows[0].remaining_balance);
+
+    const primaryReceiptNumber = repaymentRecords[0]?.receipt_number || `RCP-${Date.now().toString().slice(-6)}`;
+
+    // Add automated notification
+    await dbClient.query(
+      `INSERT INTO notifications (client_id, type, message, status)
+       VALUES ($1, 'REPAYMENT_RECEIPT', $2, 'sent')`,
+      [
+        loan.client_id,
+        `Repayment of ETB ${paymentAmount.toLocaleString()} received. Receipt: ${primaryReceiptNumber}. Remaining loan balance: ETB ${remainingBalance.toLocaleString()}.`,
+      ]
+    );
+
     // Commit Transaction
     await dbClient.query('COMMIT');
 
@@ -135,6 +158,7 @@ export const recordRepayment = async (req, res, next) => {
         allocated_amount: round2(paymentAmount - remainingPayment),
         unallocated_excess: remainingPayment,
         loan_closed: loanClosed,
+        receipt_number: primaryReceiptNumber,
       },
       clientIp
     );
@@ -148,6 +172,21 @@ export const recordRepayment = async (req, res, next) => {
       loan_status: loanClosed ? 'closed' : 'disbursed',
       repayments: repaymentRecords,
       updated_schedules: updatedSchedules,
+      receipt: {
+        receipt_number: primaryReceiptNumber,
+        transaction_type: 'Loan Repayment (Cash)',
+        client_name: `${loan.first_name} ${loan.last_name}`,
+        national_id: loan.national_id || '—',
+        account_number: loan.account_number || '—',
+        loan_id: loan.id,
+        loan_code: loan.loan_code || `LN-${loan.id.slice(0, 8)}`,
+        amount_paid: paymentAmount,
+        allocated_amount: round2(paymentAmount - remainingPayment),
+        remaining_balance: remainingBalance,
+        payment_method,
+        payment_date: new Date().toISOString(),
+        received_by_name: req.user.full_name || 'Branch Teller',
+      },
     });
   } catch (err) {
     await dbClient.query('ROLLBACK');
@@ -239,10 +278,45 @@ export const applyPenalties = async (req, res, next) => {
 };
 
 /**
- * 3. Get Overdue Loans List
+ * 3. Get Overdue Loans List (supports optional backend search and pagination)
  */
 export const getOverdueLoans = async (req, res, next) => {
   try {
+    const search = req.query.search ? req.query.search.trim() : '';
+    const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const offset = (page - 1) * limit;
+
+    let extraWhere = '';
+    const params = [];
+    let i = 1;
+
+    if (search) {
+      extraWhere += ` AND (
+        c.first_name ILIKE $${i} OR 
+        c.last_name ILIKE $${i} OR 
+        c.phone ILIKE $${i} OR 
+        c.national_id ILIKE $${i} OR 
+        c.account_number ILIKE $${i}
+      )`;
+      params.push(`%${search}%`);
+      i++;
+    }
+
+    const baseFrom = `
+      FROM loans l
+      JOIN clients c ON l.client_id = c.id
+      JOIN loan_products lp ON l.product_id = lp.id
+      JOIN loan_schedules ls ON ls.loan_id = l.id
+      WHERE l.status = 'disbursed'
+        AND (ls.status = 'overdue' OR (ls.due_date < CURRENT_DATE AND ls.status != 'paid'))
+        ${extraWhere}
+    `;
+
+    const limitClause = hasPagination ? `LIMIT $${i++} OFFSET $${i++}` : '';
+    const dataParams = hasPagination ? [...params, limit, offset] : params;
+
     const overdueLoansQuery = `
       SELECT 
         l.id AS loan_id,
@@ -254,23 +328,20 @@ export const getOverdueLoans = async (req, res, next) => {
         c.last_name,
         c.phone,
         c.national_id,
+        c.account_number,
         lp.name AS product_name,
         lp.penalty_rate,
         COUNT(ls.id) AS overdue_installments_count,
         SUM((ls.total_due + ls.penalty_accrued) - ls.amount_paid) AS total_overdue_amount,
         SUM(ls.penalty_accrued) AS total_penalty_accrued,
         MIN(ls.due_date) AS earliest_overdue_date
-      FROM loans l
-      JOIN clients c ON l.client_id = c.id
-      JOIN loan_products lp ON l.product_id = lp.id
-      JOIN loan_schedules ls ON ls.loan_id = l.id
-      WHERE l.status = 'disbursed'
-        AND (ls.status = 'overdue' OR (ls.due_date < CURRENT_DATE AND ls.status != 'paid'))
+      ${baseFrom}
       GROUP BY l.id, c.id, lp.id
-      ORDER BY total_overdue_amount DESC;
+      ORDER BY total_overdue_amount DESC
+      ${limitClause};
     `;
 
-    const result = await query(overdueLoansQuery);
+    const result = await query(overdueLoansQuery, dataParams);
 
     return res.status(200).json({
       count: result.rows.length,

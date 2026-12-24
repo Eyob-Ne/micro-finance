@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Users,
   Wallet,
+  Scale,
 } from 'lucide-react';
 import api from '../../api/axios.js';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -45,7 +46,6 @@ export default function LoanOfficerDashboard() {
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(true);
-  const [dashboardData, setDashboardData] = useState(null);
   const [myLoans, setMyLoans] = useState([]);
 
   useEffect(() => {
@@ -53,16 +53,12 @@ export default function LoanOfficerDashboard() {
     const fetchDashboard = async () => {
       setLoading(true);
       try {
-        const [dashRes, loansRes] = await Promise.all([
-          api.get('/reports/dashboard').catch(() => ({ data: {} })),
-          api.get('/loans').catch(() => ({ data: { loans: [] } })),
-        ]);
+        const loansRes = await api.get('/loans', { params: { applied_by: user?.id } }).catch(() => ({ data: { loans: [] } }));
 
         if (!isMounted) return;
 
-        setDashboardData(dashRes.data || {});
         const allLoans = loansRes.data?.loans || [];
-        const originated = allLoans.filter((l) => l.applied_by === user?.id);
+        const originated = allLoans.filter((l) => !l.applied_by || l.applied_by === user?.id);
         setMyLoans(originated);
       } catch (err) {
         console.error('Error fetching loan officer dashboard data', err);
@@ -278,6 +274,22 @@ export default function LoanOfficerDashboard() {
                   </div>
                 </div>
                 <ArrowRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-1 group-hover:text-amber-700" />
+              </Link>
+
+              <Link
+                to="/arrears"
+                className="group flex items-center justify-between rounded-2xl border border-slate-100 p-4 transition hover:border-slate-200 hover:bg-rose-50/40 hover:shadow-sm"
+              >
+                <div className="flex items-center gap-3.5">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-100 text-rose-700 transition group-hover:bg-rose-600 group-hover:text-white">
+                    <Scale className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">PAR & Arrears Aging</p>
+                    <p className="text-xs text-slate-500">Delinquency buckets & recovery</p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-1 group-hover:text-rose-700" />
               </Link>
             </div>
           </div>

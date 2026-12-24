@@ -20,6 +20,7 @@ import {
   Wallet,
   Banknote,
   BarChart3,
+  RotateCcw,
 } from 'lucide-react';
 import api from '../api/axios.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -79,9 +80,25 @@ const ROLES = {
     desc: 'Manages clients and loan applications',
     icon: Wallet,
   },
+  bcc: {
+    label: 'Branch Credit Committee',
+    short: 'BCC',
+    badge: 'bg-indigo-100 text-indigo-700 ring-indigo-200',
+    tile: 'from-indigo-500 to-blue-700',
+    desc: 'Reviews and approves loan applications within limit',
+    icon: ShieldCheck,
+  },
+  customer: {
+    label: 'Customer / Borrower',
+    short: 'Customer',
+    badge: 'bg-teal-100 text-teal-800 ring-teal-200',
+    tile: 'from-teal-500 to-emerald-600',
+    desc: 'Client self-service access to accounts and schedules',
+    icon: Users,
+  },
 };
 
-const ROLE_ORDER = ['loan_officer', 'cashier', 'manager', 'admin'];
+const ROLE_ORDER = ['loan_officer', 'cashier', 'bcc', 'manager', 'admin', 'customer'];
 
 const AVATAR_GRADIENTS = [
   'from-emerald-500 to-emerald-700',
@@ -100,21 +117,18 @@ export default function UsersPage() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
-  const [debouncedQ, setDebouncedQ] = useState('');
   const [page, setPage] = useState(1);
-
-  useEffect(() => {
-    setPage(1);
-    const timer = setTimeout(() => {
-      setDebouncedQ(q);
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [q]);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [activeCount, setActiveCount] = useState(0);
+  const [inactiveCount, setInactiveCount] = useState(0);
+  const [limit] = useState(10);
 
   // Modal State
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [confirmDel, setConfirmDel] = useState(null);
+  const [confirmReactivate, setConfirmReactivate] = useState(null);
   const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -126,18 +140,36 @@ export default function UsersPage() {
     role: 'loan_officer',
   });
 
-  const loadUsers = async () => {
+  const loadUsers = async (pageNum = page, term = q) => {
     setLoading(true);
     try {
-      const { data } = await api.get('/users');
-      setUsers(data.users || []);
+      const { data } = await api.get('/users', {
+        params: { search: term.trim(), page: pageNum, limit },
+      });
+      const list = data.users || [];
+      setUsers(list);
+      setTotalPages(data.total_pages || 1);
+      setTotalCount(data.total ?? list.length);
+      setActiveCount(data.active_count ?? list.filter((u) => u.is_active).length);
+      setInactiveCount(data.inactive_count ?? list.filter((u) => !u.is_active).length);
     } catch (error) {
       toast.error('Failed to load users');
     }
     setLoading(false);
   };
 
-  useEffect(() => { loadUsers(); }, []);
+  useEffect(() => {
+    setPage(1);
+    const timer = setTimeout(() => {
+      loadUsers(1, q);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [q]); // eslint-disable-line
+
+  const handlePageChange = (newPage) => {
+    setPage(newPage);
+    loadUsers(newPage, q);
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -173,20 +205,17 @@ export default function UsersPage() {
     setSaving(true);
     try {
       if (editing) {
-        // Update existing user (password is not updated here in the backend)
         await api.put(`/users/${editing.id}`, {
           full_name: form.full_name,
           role: form.role,
-          is_active: true, // Reactivate if they were disabled
         });
         toast.success('User updated successfully');
       } else {
-        // Create new user
         await api.post('/users', form);
         toast.success('User created successfully');
       }
       setShowForm(false);
-      loadUsers();
+      loadUsers(page, q);
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed to save user');
     }
@@ -199,26 +228,25 @@ export default function UsersPage() {
       await api.delete(`/users/${confirmDel.id}`);
       toast.success('User deactivated successfully');
       setConfirmDel(null);
-      loadUsers();
+      loadUsers(page, q);
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed to deactivate user');
     }
     setSaving(false);
   };
 
-  // Filter users based on search query locally
-  const term = debouncedQ.toLowerCase();
-  const filteredUsers = users.filter(
-    (u) =>
-      (u.full_name || '').toLowerCase().includes(term) ||
-      (u.email || '').toLowerCase().includes(term) ||
-      (u.role || '').toLowerCase().includes(term)
-  );
-  const totalPages = Math.ceil(filteredUsers.length / 10) || 1;
-  const paginatedUsers = filteredUsers.slice((page - 1) * 10, page * 10);
-
-  const activeCount = users.filter((u) => u.is_active).length;
-  const inactiveCount = users.length - activeCount;
+  const reactivateUser = async () => {
+    setSaving(true);
+    try {
+      await api.put(`/users/${confirmReactivate.id}/reactivate`);
+      toast.success('User reactivated successfully');
+      setConfirmReactivate(null);
+      loadUsers(page, q);
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to reactivate user');
+    }
+    setSaving(false);
+  };
 
   const getRoleBadge = (role) => {
     const r = ROLES[role];
@@ -258,7 +286,7 @@ export default function UsersPage() {
       {/* Summary */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
-          { label: 'Total staff', value: users.length, icon: Users, tile: 'from-sky-500 to-blue-600', glow: 'shadow-blue-500/30' },
+          { label: 'Total staff', value: activeCount + inactiveCount || totalCount, icon: Users, tile: 'from-sky-500 to-blue-600', glow: 'shadow-blue-500/30' },
           { label: 'Active', value: activeCount, icon: UserCheck, tile: 'from-emerald-500 to-emerald-700', glow: 'shadow-emerald-500/30' },
           { label: 'Deactivated', value: inactiveCount, icon: UserX, tile: 'from-slate-400 to-slate-600', glow: 'shadow-slate-500/30' },
         ].map(({ label, value, icon: Icon, tile, glow }) => (
@@ -318,7 +346,7 @@ export default function UsersPage() {
                     ))}
                   </tr>
                 ))
-              ) : filteredUsers.length === 0 ? (
+              ) : users.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-6 py-20 text-center">
                     <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
@@ -329,7 +357,7 @@ export default function UsersPage() {
                   </td>
                 </tr>
               ) : (
-                paginatedUsers.map((u, idx) => (
+                users.map((u, idx) => (
                   <tr key={u.id} className={`group transition-colors hover:bg-emerald-50/40 ${!u.is_active ? 'bg-slate-50/60' : ''}`}>
                     <td className="px-6 py-4">
                       <div className={`flex items-center gap-3 ${!u.is_active ? 'opacity-60' : ''}`}>
@@ -379,7 +407,7 @@ export default function UsersPage() {
                       <div className="inline-flex gap-1.5">
                         <button
                           onClick={() => openEdit(u)}
-                          className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700 transition hover:bg-emerald-600 hover:text-white"
+                          className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700 transition hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
                           title="Edit"
                           aria-label="Edit user"
                         >
@@ -388,11 +416,21 @@ export default function UsersPage() {
                         {u.id !== currentUser?.id && u.is_active && (
                           <button
                             onClick={() => setConfirmDel(u)}
-                            className="rounded-xl bg-rose-50 p-2.5 text-rose-600 transition hover:bg-rose-600 hover:text-white"
+                            className="rounded-xl bg-rose-50 p-2.5 text-rose-600 transition hover:bg-rose-600 hover:text-white dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-600 dark:hover:text-white"
                             title="Deactivate"
                             aria-label="Deactivate user"
                           >
                             <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                        {!u.is_active && (
+                          <button
+                            onClick={() => setConfirmReactivate(u)}
+                            className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700 transition hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
+                            title="Reactivate user"
+                            aria-label="Reactivate user"
+                          >
+                            <RotateCcw className="h-4 w-4" />
                           </button>
                         )}
                       </div>
@@ -403,7 +441,7 @@ export default function UsersPage() {
             </tbody>
           </table>
         </div>
-        <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+        <Pagination page={page} totalPages={totalPages} onPageChange={handlePageChange} />
       </div>
 
       {/* ───────── Create / edit modal ───────── */}
@@ -574,6 +612,41 @@ export default function UsersPage() {
               >
                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                 {saving ? 'Deactivating...' : 'Deactivate'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ───────── Reactivate confirmation ───────── */}
+      {confirmReactivate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="users-fade absolute inset-0 bg-slate-950/50 backdrop-blur-sm" onClick={() => setConfirmReactivate(null)} />
+          <div className="users-pop relative w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-lg shadow-emerald-500/30">
+              <RotateCcw className="h-7 w-7" />
+            </div>
+            <h3 className="text-lg font-bold text-slate-900">Reactivate user</h3>
+            <p className="mt-2 text-sm text-slate-500">
+              Are you sure you want to reactivate <strong className="text-slate-800">{confirmReactivate.full_name}</strong>?
+            </p>
+            <p className="mb-6 mt-3 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+              They will regain login access to the system with their existing role ({confirmReactivate.role}).
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setConfirmReactivate(null)}
+                className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={reactivateUser}
+                disabled={saving}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                {saving ? 'Reactivating...' : 'Reactivate'}
               </button>
             </div>
           </div>
