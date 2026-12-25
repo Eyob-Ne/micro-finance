@@ -15,7 +15,13 @@ export const login = async (req, res, next) => {
     }
 
     const userResult = await query(
-      'SELECT id, full_name, email, password_hash, role, is_active FROM users WHERE LOWER(email) = LOWER($1)',
+      `SELECT u.id, u.full_name, u.email, u.password_hash, u.role, u.branch_id, u.is_active,
+              b.branch_name, b.branch_code,
+              r.display_name AS role_display_name
+       FROM users u
+       LEFT JOIN branches b ON u.branch_id = b.id
+       LEFT JOIN roles r ON u.role = r.name
+       WHERE LOWER(u.email) = LOWER($1)`,
       [email.trim()]
     );
 
@@ -34,11 +40,14 @@ export const login = async (req, res, next) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    // Generate JWT signed with JWT_SECRET containing id, role, full_name (1 day expiry)
+    const effectiveBranchId = user.role === 'admin' ? null : user.branch_id;
+
+    // Generate JWT signed with JWT_SECRET containing id, role, branch_id, full_name (1 day expiry)
     const token = jwt.sign(
       {
         id: user.id,
         role: user.role,
+        branch_id: effectiveBranchId,
         full_name: user.full_name,
       },
       process.env.JWT_SECRET || 'secret',
@@ -47,7 +56,7 @@ export const login = async (req, res, next) => {
 
     // Record audit event for successful login
     const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip;
-    await logAudit(user.id, 'LOGIN', 'users', user.id, { email: user.email }, clientIp);
+    await logAudit(user.id, 'LOGIN', 'users', user.id, { email: user.email, branch_id: effectiveBranchId }, clientIp);
 
     return res.status(200).json({
       message: 'Login successful',
@@ -57,6 +66,10 @@ export const login = async (req, res, next) => {
         full_name: user.full_name,
         email: user.email,
         role: user.role,
+        role_display_name: user.role_display_name || user.role,
+        branch_id: effectiveBranchId,
+        branch_name: user.role === 'admin' ? 'All Branches (System Admin)' : (user.branch_name || null),
+        branch_code: user.role === 'admin' ? 'ALL' : (user.branch_code || null),
       },
     });
   } catch (err) {
@@ -72,7 +85,13 @@ export const getProfile = async (req, res, next) => {
     const userId = req.user.id;
 
     const result = await query(
-      'SELECT id, full_name, email, role, is_active, created_at FROM users WHERE id = $1',
+      `SELECT u.id, u.full_name, u.email, u.role, u.branch_id, u.is_active, u.created_at,
+              b.branch_name, b.branch_code,
+              r.display_name AS role_display_name
+       FROM users u
+       LEFT JOIN branches b ON u.branch_id = b.id
+       LEFT JOIN roles r ON u.role = r.name
+       WHERE u.id = $1`,
       [userId]
     );
 
@@ -80,7 +99,15 @@ export const getProfile = async (req, res, next) => {
       return res.status(404).json({ error: 'User profile not found' });
     }
 
-    return res.status(200).json({ user: result.rows[0] });
+    const profile = result.rows[0];
+    return res.status(200).json({
+      user: {
+        ...profile,
+        branch_id: profile.role === 'admin' ? null : profile.branch_id,
+        branch_name: profile.role === 'admin' ? 'All Branches (System Admin)' : (profile.branch_name || null),
+        branch_code: profile.role === 'admin' ? 'ALL' : (profile.branch_code || null),
+      },
+    });
   } catch (err) {
     next(err);
   }

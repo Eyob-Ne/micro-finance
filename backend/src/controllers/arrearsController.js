@@ -1,5 +1,6 @@
 import { query, pool } from '../config/db.js';
 import { logAudit } from '../utils/audit.js';
+import { getBranchScope, requireAssignedBranch, checkRecordBranchAccess } from '../middleware/auth.js';
 
 const round2 = (num) => Math.round((Number(num) + Number.EPSILON) * 100) / 100;
 
@@ -9,19 +10,18 @@ const round2 = (num) => Math.round((Number(num) + Number.EPSILON) * 100) / 100;
  */
 export const getParReport = async (req, res, next) => {
   try {
-    const { branch_id, bucket } = req.query;
+    if (!requireAssignedBranch(req, res)) return;
+    const { branchId } = getBranchScope(req);
+    const { bucket } = req.query;
 
-    // Filter by branch if user is branch-scoped or query specifies
+    // Filter by branch strictly for non-admin; optional filter for admin
     let branchClause = '';
     const queryParams = [];
     let pIdx = 1;
 
-    if (branch_id) {
-      branchClause += ` AND (c.branch_id = $${pIdx++} OR l.branch_id = $${pIdx - 1})`;
-      queryParams.push(branch_id);
-    } else if (req.user.branch_id && !['admin'].includes(req.user.role)) {
-      branchClause += ` AND (c.branch_id = $${pIdx++} OR l.branch_id = $${pIdx - 1})`;
-      queryParams.push(req.user.branch_id);
+    if (branchId) {
+      branchClause += ` AND COALESCE(l.branch_id, c.branch_id) = $${pIdx++}`;
+      queryParams.push(branchId);
     }
 
     // 1 & 2. Run GLP and overdue loans queries in parallel
@@ -280,11 +280,18 @@ export const logRecoveryAction = async (req, res, next) => {
       return res.status(400).json({ error: 'action_type is required (e.g., phone_call, field_visit, formal_warning).' });
     }
 
-    // Verify loan exists
-    const loanRes = await query('SELECT id, client_id FROM loans WHERE id = $1', [loanId]);
+    // Verify loan exists and enforce branch access
+    const loanRes = await query(
+      `SELECT l.id, l.client_id, COALESCE(l.branch_id, c.branch_id) AS effective_branch_id
+       FROM loans l
+       JOIN clients c ON l.client_id = c.id
+       WHERE l.id = $1`,
+      [loanId]
+    );
     if (loanRes.rows.length === 0) {
       return res.status(404).json({ error: 'Loan not found.' });
     }
+    if (!checkRecordBranchAccess(req, res, loanRes.rows[0].effective_branch_id, 'loan')) return;
     const clientId = loanRes.rows[0].client_id;
 
     const insertRes = await query(
@@ -340,6 +347,18 @@ export const getRecoveryActions = async (req, res, next) => {
   try {
     const { loanId } = req.params;
 
+    const loanCheck = await query(
+      `SELECT COALESCE(l.branch_id, c.branch_id) AS effective_branch_id
+       FROM loans l
+       JOIN clients c ON l.client_id = c.id
+       WHERE l.id = $1`,
+      [loanId]
+    );
+    if (loanCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Loan not found.' });
+    }
+    if (!checkRecordBranchAccess(req, res, loanCheck.rows[0].effective_branch_id, 'loan')) return;
+
     const actionsRes = await query(
       `SELECT 
          ra.*,
@@ -374,6 +393,7 @@ export const getDemandNotice = async (req, res, next) => {
     const loanRes = await query(
       `SELECT 
          l.*,
+         COALESCE(l.branch_id, c.branch_id) AS effective_branch_id,
          c.first_name, c.last_name, c.phone, c.national_id, c.account_number, c.region, c.zone, c.woreda, c.kebele, c.house_number, c.business_type,
          lp.name AS product_name,
          b.branch_name, b.branch_code, CONCAT_WS(', ', b.woreda, b.zone, b.region) AS branch_address, b.phone AS branch_phone
@@ -389,6 +409,7 @@ export const getDemandNotice = async (req, res, next) => {
       return res.status(404).json({ error: 'Loan not found.' });
     }
     const loan = loanRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, loan.effective_branch_id, 'loan')) return;
 
     // Fetch overdue schedules
     const overdueRes = await query(
@@ -506,10 +527,12 @@ export const restructureLoan = async (req, res, next) => {
 
     // 1. Fetch loan and product
     const loanRes = await client.query(
-      `SELECT l.*, lp.interest_rate, lp.calculation_method 
+      `SELECT l.*, lp.interest_rate, lp.calculation_method,
+              COALESCE(l.branch_id, c.branch_id) AS effective_branch_id
        FROM loans l 
+       JOIN clients c ON l.client_id = c.id
        JOIN loan_products lp ON l.product_id = lp.id 
-       WHERE l.id = $1 FOR UPDATE;`,
+       WHERE l.id = $1 FOR UPDATE OF l;`,
       [loanId]
     );
 
@@ -518,6 +541,10 @@ export const restructureLoan = async (req, res, next) => {
       return res.status(404).json({ error: 'Loan not found.' });
     }
     const loan = loanRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, loan.effective_branch_id, 'loan')) {
+      await client.query('ROLLBACK');
+      return;
+    }
 
     if (!['disbursed', 'active', 'restructured'].includes(loan.status)) {
       await client.query('ROLLBACK');

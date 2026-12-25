@@ -29,6 +29,7 @@ const ClientDetailPage = lazy(() => import('./pages/components/ClientDetailPage.
 const LoanDetailPage = lazy(() => import('./pages/components/LoanDetailPage.jsx'));
 const ArrearsPage = lazy(() => import('./pages/arrears/ArrearsPage.jsx'));
 const BranchesPage = lazy(() => import('./pages/admin/BranchesPage.jsx'));
+const RolesPage = lazy(() => import('./pages/admin/RolesPage.jsx'));
 
 // Full-screen / inline loader used while session or lazy chunk is loading
 function FullPageLoader() {
@@ -123,6 +124,7 @@ export default function App() {
           <Route path="/savings" element={<SavingsPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/branches" element={<RequireRole roles={['admin']}><BranchesPage /></RequireRole>} />
+          <Route path="/roles" element={<RequireRole roles={['admin']}><RolesPage /></RequireRole>} />
           <Route path="/users" element={<RequireRole roles={['admin']}><UsersPage /></RequireRole>} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="audit-logs" element={<RequireRole roles={['admin']}><AuditLogsPage /></RequireRole>} />

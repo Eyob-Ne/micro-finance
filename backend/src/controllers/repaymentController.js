@@ -1,5 +1,6 @@
 import { query, pool } from '../config/db.js';
 import { logAudit } from '../utils/audit.js';
+import { getBranchScope, requireAssignedBranch, checkRecordBranchAccess } from '../middleware/auth.js';
 
 const round2 = (num) => Math.round((Number(num) + Number.EPSILON) * 100) / 100;
 
@@ -22,9 +23,10 @@ export const recordRepayment = async (req, res, next) => {
       return res.status(400).json({ error: 'Payment amount must be greater than zero.' });
     }
 
-    // Verify loan exists and is in disbursed state
+    // Verify loan exists, check branch access, and verify disbursed state
     const loanRes = await dbClient.query(
-      `SELECT l.*, c.first_name, c.last_name, c.national_id, c.account_number 
+      `SELECT l.*, c.first_name, c.last_name, c.national_id, c.account_number,
+              COALESCE(l.branch_id, c.branch_id) AS effective_branch_id
        FROM loans l 
        JOIN clients c ON l.client_id = c.id 
        WHERE l.id = $1`,
@@ -36,6 +38,7 @@ export const recordRepayment = async (req, res, next) => {
     }
 
     const loan = loanRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, loan.effective_branch_id, 'loan')) return;
 
     if (loan.status !== 'disbursed') {
       return res.status(400).json({
@@ -282,6 +285,9 @@ export const applyPenalties = async (req, res, next) => {
  */
 export const getOverdueLoans = async (req, res, next) => {
   try {
+    if (!requireAssignedBranch(req, res)) return;
+    const { isAdmin, branchId } = getBranchScope(req);
+
     const search = req.query.search ? req.query.search.trim() : '';
     const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
@@ -291,6 +297,14 @@ export const getOverdueLoans = async (req, res, next) => {
     let extraWhere = '';
     const params = [];
     let i = 1;
+
+    if (!isAdmin) {
+      extraWhere += ` AND COALESCE(l.branch_id, c.branch_id) = $${i++}`;
+      params.push(branchId);
+    } else if (branchId) {
+      extraWhere += ` AND COALESCE(l.branch_id, c.branch_id) = $${i++}`;
+      params.push(branchId);
+    }
 
     if (search) {
       extraWhere += ` AND (

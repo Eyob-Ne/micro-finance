@@ -26,12 +26,13 @@ const EMPTY_BRANCH = {
   woreda: '',
   phone: '',
   email: '',
-  manager_name: '',
+  manager_id: '',
   status: 'ACTIVE',
 };
 
 export default function BranchesPage() {
   const [branches, setBranches] = useState([]);
+  const [managers, setManagers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -45,8 +46,12 @@ export default function BranchesPage() {
   const fetchBranches = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/branches');
-      setBranches(res.data?.branches || []);
+      const [branchRes, usersRes] = await Promise.all([
+        api.get('/branches'),
+        api.get('/users', { params: { role: 'manager', is_active: 'true' } }),
+      ]);
+      setBranches(branchRes.data?.branches || []);
+      setManagers(usersRes.data?.users || []);
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed to load branches');
     } finally {
@@ -74,7 +79,7 @@ export default function BranchesPage() {
       woreda: b.woreda || '',
       phone: b.phone || '',
       email: b.email || '',
-      manager_name: b.manager_name || '',
+      manager_id: b.manager_id || b.manager_user_id || '',
       status: b.status || 'ACTIVE',
     });
     setShowModal(true);
@@ -123,7 +128,7 @@ export default function BranchesPage() {
       const code = (b.branch_code || '').toLowerCase();
       const name = (b.branch_name || '').toLowerCase();
       const reg = (b.region || '').toLowerCase();
-      const mgr = (b.manager_name || '').toLowerCase();
+      const mgr = (b.manager_full_name || b.manager_name || '').toLowerCase();
       return code.includes(q) || name.includes(q) || reg.includes(q) || mgr.includes(q);
     }
     return true;
@@ -266,8 +271,13 @@ export default function BranchesPage() {
                       </div>
                     </td>
 
-                    <td className="px-4 py-3 font-semibold text-slate-900">
-                      {b.manager_name || 'Unassigned'}
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-slate-900 dark:text-slate-100">
+                        {b.manager_full_name || b.manager_name || 'Unassigned'}
+                      </div>
+                      {b.manager_email && (
+                        <div className="text-[11px] text-slate-400">{b.manager_email}</div>
+                      )}
                     </td>
 
                     <td className="px-4 py-3 text-slate-600">
@@ -433,13 +443,18 @@ export default function BranchesPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Branch Manager</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Dr. Tadesse Bekele"
-                    value={form.manager_name}
-                    onChange={(e) => setForm({ ...form, manager_name: e.target.value })}
+                  <select
+                    value={form.manager_id}
+                    onChange={(e) => setForm({ ...form, manager_id: e.target.value })}
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-primary-600"
-                  />
+                  >
+                    <option value="">— Unassigned —</option>
+                    {managers.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.full_name} ({m.branch_code || 'Unassigned'})
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>

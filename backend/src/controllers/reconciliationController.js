@@ -1,5 +1,6 @@
 import { query, pool } from '../config/db.js';
 import { logAudit } from '../utils/audit.js';
+import { getBranchScope, requireAssignedBranch, checkRecordBranchAccess } from '../middleware/auth.js';
 
 const round2 = (num) => Math.round((Number(num) + Number.EPSILON) * 100) / 100;
 
@@ -21,6 +22,7 @@ export const getDailyTellerSummary = async (req, res, next) => {
       return res.status(404).json({ error: 'Teller user not found.' });
     }
     const teller = userRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, teller.branch_id, 'teller')) return;
 
     // Fetch branch info
     let branch = null;
@@ -289,10 +291,20 @@ export const submitDailyReconciliation = async (req, res, next) => {
  */
 export const getReconciliations = async (req, res, next) => {
   try {
+    if (!requireAssignedBranch(req, res)) return;
+    const { isAdmin, branchId } = getBranchScope(req);
     const { status, date } = req.query;
     let whereClause = 'WHERE 1=1';
     const params = [];
     let i = 1;
+
+    if (!isAdmin) {
+      whereClause += ` AND COALESCE(tr.branch_id, u_tel.branch_id) = $${i++}`;
+      params.push(branchId);
+    } else if (branchId) {
+      whereClause += ` AND COALESCE(tr.branch_id, u_tel.branch_id) = $${i++}`;
+      params.push(branchId);
+    }
 
     if (status) {
       whereClause += ` AND tr.status = $${i++}`;
@@ -340,10 +352,17 @@ export const signOffReconciliation = async (req, res, next) => {
       return res.status(400).json({ error: "Action must be 'approved' or 'rejected'." });
     }
 
-    const checkRes = await query('SELECT * FROM teller_reconciliations WHERE id = $1', [id]);
+    const checkRes = await query(
+      `SELECT tr.*, COALESCE(tr.branch_id, u.branch_id) AS effective_branch_id
+       FROM teller_reconciliations tr
+       JOIN users u ON tr.teller_id = u.id
+       WHERE tr.id = $1`,
+      [id]
+    );
     if (checkRes.rows.length === 0) {
       return res.status(404).json({ error: 'Reconciliation record not found.' });
     }
+    if (!checkRecordBranchAccess(req, res, checkRes.rows[0].effective_branch_id, 'reconciliation')) return;
 
     const updateRes = await query(
       `UPDATE teller_reconciliations

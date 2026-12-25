@@ -17,6 +17,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Scale,
+  KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
@@ -26,6 +27,7 @@ const NAV_LINKS = {
   admin: [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/branches', label: 'Branches', icon: Building2 },
+    { to: '/roles', label: 'Roles', icon: KeyRound },
     { to: '/users', label: 'Users', icon: UserCog },
     { to: '/clients', label: 'Clients', icon: Users },
     { to: '/loans', label: 'Loans', icon: Wallet },
@@ -222,7 +224,13 @@ export default function Home() {
           <div className="min-w-0">
             <h2 className="truncate text-base font-bold text-slate-900 dark:text-slate-100 sm:text-lg">{pageTitle}</h2>
             <p className="hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
-              Welcome back, {firstName} &middot; {today}
+              Welcome back, {firstName} &middot;{' '}
+              {user?.role === 'admin'
+                ? 'All Branches'
+                : user?.branch_name
+                  ? `${user.branch_name}${user.branch_code ? ` (${user.branch_code})` : ''}`
+                  : 'Unassigned Branch'}{' '}
+              &middot; {today}
             </p>
           </div>
 

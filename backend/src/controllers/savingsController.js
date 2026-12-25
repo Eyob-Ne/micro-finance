@@ -1,5 +1,6 @@
 import { query, pool } from '../config/db.js';
 import { logAudit } from '../utils/audit.js';
+import { checkRecordBranchAccess } from '../middleware/auth.js';
 
 const round2 = (num) => Math.round((Number(num) + Number.EPSILON) * 100) / 100;
 
@@ -14,9 +15,9 @@ export const openAccount = async (req, res, next) => {
       return res.status(400).json({ error: 'client_id is required.' });
     }
 
-    // Check client exists and retrieve unified account_number
+    // Check client exists and retrieve unified account_number + branch_id
     const clientRes = await query(
-      'SELECT id, first_name, last_name, account_number, is_active FROM clients WHERE id = $1',
+      'SELECT id, first_name, last_name, account_number, branch_id, is_active FROM clients WHERE id = $1',
       [client_id]
     );
     if (clientRes.rows.length === 0) {
@@ -24,6 +25,7 @@ export const openAccount = async (req, res, next) => {
     }
 
     const clientRow = clientRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, clientRow.branch_id, 'client')) return;
     if (!clientRow.is_active) {
       return res.status(400).json({ error: 'Cannot open savings account for an inactive client.' });
     }
@@ -89,9 +91,12 @@ export const deposit = async (req, res, next) => {
 
     await dbClient.query('BEGIN');
 
-    // Pessimistic lock on savings account
+    // Pessimistic lock on savings account and verify branch access
     const accountRes = await dbClient.query(
-      'SELECT * FROM savings_accounts WHERE id = $1 FOR UPDATE;',
+      `SELECT sa.*, c.branch_id, c.first_name, c.last_name, c.national_id, c.account_number AS client_account_number
+       FROM savings_accounts sa
+       JOIN clients c ON sa.client_id = c.id
+       WHERE sa.id = $1 FOR UPDATE OF sa;`,
       [account_id]
     );
 
@@ -101,6 +106,10 @@ export const deposit = async (req, res, next) => {
     }
 
     const account = accountRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, account.branch_id, 'savings account')) {
+      await dbClient.query('ROLLBACK');
+      return;
+    }
     const newBalance = round2(Number(account.balance) + depositAmount);
 
     // Update account balance
@@ -207,9 +216,12 @@ export const withdraw = async (req, res, next) => {
 
     await dbClient.query('BEGIN');
 
-    // Pessimistic lock on savings account
+    // Pessimistic lock on savings account and verify branch access
     const accountRes = await dbClient.query(
-      'SELECT * FROM savings_accounts WHERE id = $1 FOR UPDATE;',
+      `SELECT sa.*, c.branch_id, c.first_name, c.last_name, c.national_id, c.account_number AS client_account_number
+       FROM savings_accounts sa
+       JOIN clients c ON sa.client_id = c.id
+       WHERE sa.id = $1 FOR UPDATE OF sa;`,
       [account_id]
     );
 
@@ -219,6 +231,10 @@ export const withdraw = async (req, res, next) => {
     }
 
     const account = accountRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, account.branch_id, 'savings account')) {
+      await dbClient.query('ROLLBACK');
+      return;
+    }
     const currentBalance = round2(Number(account.balance));
 
     if (currentBalance < withdrawAmount) {
@@ -324,6 +340,7 @@ export const getAccountByClient = async (req, res, next) => {
       `SELECT sa.*, 
               COALESCE(c.account_number, sa.account_number) AS account_number,
               c.account_number AS client_account_number,
+              c.branch_id,
               c.first_name, c.last_name, c.national_id, c.phone 
        FROM savings_accounts sa
        JOIN clients c ON sa.client_id = c.id
@@ -336,6 +353,7 @@ export const getAccountByClient = async (req, res, next) => {
     }
 
     const account = accountRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, account.branch_id, 'savings account')) return;
 
     // Fetch recent 20 transactions (supports optional search)
     const search = req.query.search ? req.query.search.trim() : '';
@@ -377,11 +395,18 @@ export const getTransactionHistory = async (req, res, next) => {
     const search = req.query.search ? req.query.search.trim() : '';
     const txType = req.query.type ? req.query.type.trim() : '';
 
-    // Verify account exists
-    const accountCheck = await query('SELECT id FROM savings_accounts WHERE id = $1', [accountId]);
+    // Verify account exists and enforce branch access
+    const accountCheck = await query(
+      `SELECT sa.id, c.branch_id
+       FROM savings_accounts sa
+       JOIN clients c ON sa.client_id = c.id
+       WHERE sa.id = $1`,
+      [accountId]
+    );
     if (accountCheck.rows.length === 0) {
       return res.status(404).json({ error: 'Savings account not found.' });
     }
+    if (!checkRecordBranchAccess(req, res, accountCheck.rows[0].branch_id, 'savings account')) return;
 
     let whereClause = 'WHERE st.account_id = $1';
     const params = [accountId];

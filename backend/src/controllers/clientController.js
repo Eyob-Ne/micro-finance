@@ -1,6 +1,7 @@
 import { query } from '../config/db.js';
 import { supabase } from '../config/supabase.js';
 import { logAudit } from '../utils/audit.js';
+import { getBranchScope, requireAssignedBranch, checkRecordBranchAccess } from '../middleware/auth.js';
 
 /**
  * Helper to upload a buffer to Supabase Storage bucket 'kyc-docs'
@@ -39,6 +40,8 @@ const ACCOUNT_NUMBER_REGEX = /^\d{8,12}$/;
  */
 export const createClient = async (req, res, next) => {
   try {
+    if (!requireAssignedBranch(req, res)) return;
+
     const {
       first_name,
       last_name,
@@ -49,7 +52,21 @@ export const createClient = async (req, res, next) => {
       address,
       dob,
       gender,
+      branch_id,
     } = req.body;
+
+    // Non-admin employees ALWAYS create clients in their own branch (ignore client-submitted branch_id).
+    // Admin may specify a branch_id (validated against active branches).
+    let assignedBranchId = req.user.role === 'admin' ? (branch_id ? String(branch_id).trim() : null) : req.user.branch_id;
+    if (req.user.role === 'admin' && assignedBranchId) {
+      const bRes = await query('SELECT id, branch_name, status FROM branches WHERE id = $1;', [assignedBranchId]);
+      if (bRes.rows.length === 0) {
+        return res.status(400).json({ error: 'Selected branch does not exist.' });
+      }
+      if (bRes.rows[0].status !== 'ACTIVE') {
+        return res.status(400).json({ error: `Branch '${bRes.rows[0].branch_name}' is inactive.` });
+      }
+    }
 
     const cleanAccountNumber = account_number !== undefined && account_number !== null
       ? String(account_number).trim()
@@ -120,10 +137,11 @@ export const createClient = async (req, res, next) => {
         kyc_id_url,
         kyc_photo_url,
         created_by,
+        branch_id,
         is_active,
         created_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, true, NOW())
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, true, NOW())
       RETURNING *;
     `;
 
@@ -140,6 +158,7 @@ export const createClient = async (req, res, next) => {
       kyc_id_url,
       kyc_photo_url,
       req.user.id,
+      assignedBranchId,
     ];
 
     const clientResult = await query(insertClientQuery, clientValues);
@@ -190,6 +209,9 @@ export const createClient = async (req, res, next) => {
  */
 export const getClients = async (req, res, next) => {
   try {
+    if (!requireAssignedBranch(req, res)) return;
+    const { isAdmin, branchId } = getBranchScope(req);
+
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100);
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const offset = req.query.offset !== undefined ? parseInt(req.query.offset, 10) : (page - 1) * limit;
@@ -198,6 +220,16 @@ export const getClients = async (req, res, next) => {
     let whereClause = 'WHERE 1=1';
     const params = [];
     let paramIndex = 1;
+
+    if (!isAdmin) {
+      whereClause += ` AND c.branch_id = $${paramIndex++}`;
+      params.push(branchId);
+    } else if (branchId === 'unassigned') {
+      whereClause += ` AND c.branch_id IS NULL`;
+    } else if (branchId) {
+      whereClause += ` AND c.branch_id = $${paramIndex++}`;
+      params.push(branchId);
+    }
 
     if (search) {
       whereClause += ` AND (
@@ -223,9 +255,12 @@ export const getClients = async (req, res, next) => {
       SELECT 
         c.*,
         COALESCE(s.balance, 0) AS savings_balance,
-        COALESCE(c.account_number, s.account_number) AS account_number
+        COALESCE(c.account_number, s.account_number) AS account_number,
+        b.branch_name,
+        b.branch_code
       FROM clients c
       LEFT JOIN savings_accounts s ON s.client_id = c.id
+      LEFT JOIN branches b ON c.branch_id = b.id
       ${whereClause}
       ORDER BY c.created_at DESC
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1};
@@ -260,9 +295,10 @@ export const getClientById = async (req, res, next) => {
 
     // Get client
     const clientRes = await query(
-      `SELECT c.*, u.full_name AS created_by_name 
+      `SELECT c.*, u.full_name AS created_by_name, b.branch_name, b.branch_code
        FROM clients c
        LEFT JOIN users u ON c.created_by = u.id
+       LEFT JOIN branches b ON c.branch_id = b.id
        WHERE c.id = $1`,
       [id]
     );
@@ -272,6 +308,7 @@ export const getClientById = async (req, res, next) => {
     }
 
     const client = clientRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, client.branch_id, 'client')) return;
 
     // Fetch savings account and active loans in parallel
     const [savingsRes, loansRes] = await Promise.all([
@@ -338,6 +375,21 @@ export const updateClient = async (req, res, next) => {
       return res.status(404).json({ error: 'Client not found.' });
     }
     const current = existingRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, current.branch_id, 'client')) return;
+
+    // Only System Admin may reassign a client to another branch
+    let nextBranchId = current.branch_id;
+    if (req.user.role === 'admin' && req.body.branch_id !== undefined) {
+      if (req.body.branch_id === null || String(req.body.branch_id).trim() === '') {
+        nextBranchId = null;
+      } else {
+        const bRes = await query('SELECT id, branch_name, status FROM branches WHERE id = $1;', [String(req.body.branch_id).trim()]);
+        if (bRes.rows.length === 0) {
+          return res.status(400).json({ error: 'Selected branch does not exist.' });
+        }
+        nextBranchId = bRes.rows[0].id;
+      }
+    }
 
     // Immutability check: account_number can never be changed after registration
     if (
@@ -390,8 +442,9 @@ export const updateClient = async (req, res, next) => {
         gender = COALESCE($8, gender),
         kyc_id_url = COALESCE($9, kyc_id_url),
         kyc_photo_url = COALESCE($10, kyc_photo_url),
-        is_active = COALESCE($11, is_active)
-      WHERE id = $12
+        is_active = COALESCE($11, is_active),
+        branch_id = $12
+      WHERE id = $13
       RETURNING *;
     `;
 
@@ -407,6 +460,7 @@ export const updateClient = async (req, res, next) => {
       kyc_id_url,
       kyc_photo_url,
       is_active !== undefined ? is_active : null,
+      nextBranchId,
       id,
     ];
 
@@ -444,6 +498,12 @@ export const deleteClient = async (req, res, next) => {
   try {
     const { id } = req.params;
 
+    const existingRes = await query('SELECT id, branch_id FROM clients WHERE id = $1;', [id]);
+    if (existingRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Client not found.' });
+    }
+    if (!checkRecordBranchAccess(req, res, existingRes.rows[0].branch_id, 'client')) return;
+
     const result = await query(
       `UPDATE clients 
        SET is_active = false 
@@ -451,10 +511,6 @@ export const deleteClient = async (req, res, next) => {
        RETURNING *;`,
       [id]
     );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Client not found.' });
-    }
 
     const deactivatedClient = result.rows[0];
 
@@ -484,13 +540,16 @@ export const deleteClient = async (req, res, next) => {
 export const reactivateClient = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const existingRes = await query('SELECT id, branch_id FROM clients WHERE id = $1;', [id]);
+    if (existingRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Client not found.' });
+    }
+    if (!checkRecordBranchAccess(req, res, existingRes.rows[0].branch_id, 'client')) return;
+
     const result = await query(
       `UPDATE clients SET is_active = true WHERE id = $1 RETURNING *;`,
       [id]
     );
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Client not found.' });
-    }
     const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip;
     await logAudit(
       req.user.id,

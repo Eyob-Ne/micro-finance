@@ -10,13 +10,16 @@ import { verifyToken, allowRoles } from '../middleware/auth.js';
 
 const router = express.Router();
 
-// Enforce authentication and admin-only role restriction across all user management routes
-router.use(verifyToken, allowRoles('admin'));
+// Enforce authentication across all user management routes
+router.use(verifyToken);
 
-router.get('/', getUsers);
-router.post('/', createUser);
-router.put('/:id', updateUser);
-router.put('/:id/reactivate', reactivateUser);
-router.delete('/:id', deleteUser);
+// Admin views all branches; Branch Manager views only their own branch (read-only)
+router.get('/', allowRoles('admin', 'manager'), getUsers);
+
+// Strictly System Admin only for account creation, role/branch assignment, and status changes
+router.post('/', allowRoles('admin'), createUser);
+router.put('/:id', allowRoles('admin'), updateUser);
+router.put('/:id/reactivate', allowRoles('admin'), reactivateUser);
+router.delete('/:id', allowRoles('admin'), deleteUser);
 
 export default router;

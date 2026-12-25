@@ -1,6 +1,7 @@
 import { query, pool } from '../config/db.js';
 import { logAudit } from '../utils/audit.js';
 import { getCache, setCache, invalidateCache } from '../utils/cache.js';
+import { getBranchScope, requireAssignedBranch, checkRecordBranchAccess } from '../middleware/auth.js';
 
 /**
  * Utility to round numbers safely to 2 decimal places
@@ -148,16 +149,18 @@ export const applyForLoan = async (req, res, next) => {
       return res.status(400).json({ error: 'Principal amount must be greater than zero.' });
     }
 
-    // Check client
+    // Check client and enforce branch access
     const clientCheck = await dbClient.query(
-      'SELECT id, first_name, last_name, is_active FROM clients WHERE id = $1',
+      'SELECT id, first_name, last_name, is_active, branch_id FROM clients WHERE id = $1',
       [client_id]
     );
 
     if (clientCheck.rows.length === 0) {
       return res.status(404).json({ error: 'Client not found.' });
     }
-    if (!clientCheck.rows[0].is_active) {
+    const borrower = clientCheck.rows[0];
+    if (!checkRecordBranchAccess(req, res, borrower.branch_id, 'client')) return;
+    if (!borrower.is_active) {
       return res.status(400).json({ error: 'Client account is inactive.' });
     }
 
@@ -286,20 +289,21 @@ export const applyForLoan = async (req, res, next) => {
     // Begin Database Transaction
     await dbClient.query('BEGIN');
 
-    // 1. Insert into loans table
+    // 1. Insert into loans table (inherit client's branch_id)
     const insertLoanQuery = `
       INSERT INTO loans (
-        client_id, product_id, loan_code, principal, interest_amount, total_repayable,
+        client_id, branch_id, product_id, loan_code, principal, interest_amount, total_repayable,
         status, purpose, business_description, monthly_business_income, monthly_other_income,
         monthly_expenses, existing_loan_obligations, dti_ratio, requires_bm_approval,
         applied_by, applied_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW())
+      VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW())
       RETURNING *;
     `;
 
     const loanResult = await dbClient.query(insertLoanQuery, [
       client_id,
+      borrower.branch_id || null,
       product_id,
       loanCode,
       principalNum,
@@ -451,9 +455,12 @@ export const bccReviewLoan = async (req, res, next) => {
       });
     }
 
-    // Find loan
+    // Find loan with effective branch_id
     const checkRes = await query(
-      'SELECT * FROM loans WHERE id = $1',
+      `SELECT l.*, COALESCE(l.branch_id, c.branch_id) AS effective_branch_id
+       FROM loans l
+       JOIN clients c ON l.client_id = c.id
+       WHERE l.id = $1`,
       [id]
     );
 
@@ -464,6 +471,7 @@ export const bccReviewLoan = async (req, res, next) => {
     }
 
     const currentLoan = checkRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, currentLoan.effective_branch_id, 'loan')) return;
 
     // Validate current loan status
     if (
@@ -614,12 +622,19 @@ export const bmReviewLoan = async (req, res, next) => {
       });
     }
 
-    const checkRes = await query('SELECT * FROM loans WHERE id = $1', [id]);
+    const checkRes = await query(
+      `SELECT l.*, COALESCE(l.branch_id, c.branch_id) AS effective_branch_id
+       FROM loans l
+       JOIN clients c ON l.client_id = c.id
+       WHERE l.id = $1`,
+      [id]
+    );
     if (checkRes.rows.length === 0) {
       return res.status(404).json({ error: 'Loan not found.' });
     }
 
     const currentLoan = checkRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, currentLoan.effective_branch_id, 'loan')) return;
     let nextStatus = currentLoan.status;
     let bmStatus = action;
     let message = '';
@@ -706,12 +721,19 @@ export const disburseLoan = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    const checkRes = await query('SELECT * FROM loans WHERE id = $1', [id]);
+    const checkRes = await query(
+      `SELECT l.*, COALESCE(l.branch_id, c.branch_id) AS effective_branch_id
+       FROM loans l
+       JOIN clients c ON l.client_id = c.id
+       WHERE l.id = $1`,
+      [id]
+    );
     if (checkRes.rows.length === 0) {
       return res.status(404).json({ error: 'Loan not found.' });
     }
 
     const currentLoan = checkRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, currentLoan.effective_branch_id, 'loan')) return;
     if (currentLoan.status !== 'approved') {
       return res.status(400).json({
         error: `Cannot disburse loan with status '${currentLoan.status}'. Must be 'approved'.`,
@@ -791,11 +813,21 @@ export const disburseLoan = async (req, res, next) => {
  */
 export const getLoans = async (req, res, next) => {
   try {
+    if (!requireAssignedBranch(req, res)) return;
+    const { isAdmin, branchId } = getBranchScope(req);
     const { status, client_id, product_id, applied_by, search } = req.query;
 
     let whereClause = 'WHERE 1=1';
     const params = [];
     let paramIndex = 1;
+
+    if (!isAdmin) {
+      whereClause += ` AND COALESCE(l.branch_id, c.branch_id) = $${paramIndex++}`;
+      params.push(branchId);
+    } else if (branchId) {
+      whereClause += ` AND COALESCE(l.branch_id, c.branch_id) = $${paramIndex++}`;
+      params.push(branchId);
+    }
 
     if (status) {
       whereClause += ` AND l.status = $${paramIndex}`;
@@ -924,6 +956,7 @@ export const getLoanById = async (req, res, next) => {
         c.account_number,
         c.phone,
         c.email,
+        COALESCE(l.branch_id, c.branch_id) AS effective_branch_id,
         lp.name AS product_name,
         lp.calculation_method,
         lp.interest_rate,
@@ -952,6 +985,7 @@ export const getLoanById = async (req, res, next) => {
     }
 
     const loan = loanRes.rows[0];
+    if (!checkRecordBranchAccess(req, res, loan.effective_branch_id, 'loan')) return;
 
     // Fetch schedules, repayments, collaterals, and guarantors in parallel
     const [scheduleRes, repaymentsRes, collateralRes, guarantorRes] = await Promise.all([

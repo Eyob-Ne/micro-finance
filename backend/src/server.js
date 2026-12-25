@@ -16,6 +16,7 @@ import reconciliationRoutes from './routes/reconciliationRoutes.js';
 import arrearsRoutes from './routes/arrearsRoutes.js';
 import branchRoutes from './routes/branchRoutes.js';
 import customerRoutes from './routes/customerRoutes.js';
+import roleRoutes from './routes/roleRoutes.js';
 
 // Load environment variables
 dotenv.config();
@@ -61,6 +62,7 @@ app.use('/api/reconciliation', reconciliationRoutes);
 app.use('/api/arrears', arrearsRoutes);
 app.use('/api/branches', branchRoutes);
 app.use('/api/customer', customerRoutes);
+app.use('/api/roles', roleRoutes);
 
 // 404 handler for undefined routes
 app.use((req, res, next) => {
