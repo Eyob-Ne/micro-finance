@@ -18,11 +18,24 @@
   --dmms-text: #17211d;
 }
 
-html {
-  scroll-behavior: smooth;
+:root.dark,
+html.dark {
+  color-scheme: dark;
+
+  --dmms-surface: #0f172a;
+  --dmms-border: #334155;
+
+  --dmms-background: #020617;
+  --dmms-text: #f1f5f9;
 }
 
-body {
+html {
+  scroll-behavior: smooth;
+  background: var(--dmms-background);
+}
+
+body,
+#root {
   background: var(--dmms-background);
   color: var(--dmms-text);
 
@@ -42,11 +55,20 @@ body {
   color: var(--dmms-emerald-dark);
 }
 
+.dark ::selection {
+  background: rgba(16, 185, 129, 0.35);
+  color: #ecfdf5;
+}
+
 /* Modern scrollbar */
 
 * {
   scrollbar-width: thin;
   scrollbar-color: #a7c7b8 transparent;
+}
+
+.dark * {
+  scrollbar-color: #334155 transparent;
 }
 
 *::-webkit-scrollbar {
@@ -65,8 +87,20 @@ body {
   border-radius: 999px;
 }
 
+.dark *::-webkit-scrollbar-thumb {
+  background: #334155;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+
 *::-webkit-scrollbar-thumb:hover {
   background: #7da995;
+  background-clip: padding-box;
+}
+
+.dark *::-webkit-scrollbar-thumb:hover {
+  background: #475569;
   background-clip: padding-box;
 }
 
@@ -96,7 +130,7 @@ a {
   transition-duration: 180ms;
 }
 
-/* Main application background */
+/* Main application background (responds automatically to light/dark CSS variables) */
 
 main {
   background:
@@ -104,6 +138,16 @@ main {
       ellipse at 90% 0%,
       rgba(16, 185, 129, 0.045),
       transparent 34%
+    ),
+    var(--dmms-background);
+}
+
+.dark main {
+  background:
+    radial-gradient(
+      ellipse at 90% 0%,
+      rgba(16, 185, 129, 0.07),
+      transparent 36%
     ),
     var(--dmms-background);
 }

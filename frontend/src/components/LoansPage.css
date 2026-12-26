@@ -36,6 +36,11 @@
   backdrop-filter: blur(12px);
 }
 
+.dark .loans-page .inline-flex.gap-1.rounded-2xl {
+  border-color: #334155;
+  background: rgba(30, 41, 59, 0.85);
+}
+
 /* Cards */
 
 .loans-page .overflow-hidden.rounded-3xl.border {
@@ -95,6 +100,10 @@
   background-color: #f0fdf4;
 }
 
+.dark .loans-page tbody tr:hover {
+  background-color: #1e293b;
+}
+
 .loans-page tbody td {
   vertical-align: middle;
 }
@@ -115,9 +124,21 @@
   background: #f8fafc;
 }
 
+.dark .loans-page .flex.flex-wrap.gap-2 button:not(.bg-emerald-600) {
+  border-color: #334155;
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
 .loans-page .flex.flex-wrap.gap-2 button:not(.bg-emerald-600):hover {
   border-color: #a7f3d0;
   background: #ecfdf5;
+}
+
+.dark .loans-page .flex.flex-wrap.gap-2 button:not(.bg-emerald-600):hover {
+  border-color: #059669;
+  background: rgba(6, 95, 70, 0.35);
+  color: #ecfdf5;
 }
 
 /* Modals */

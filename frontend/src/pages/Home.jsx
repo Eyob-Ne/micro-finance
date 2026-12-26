@@ -300,7 +300,7 @@ export default function Home() {
         </header>
 
         {/* Page content: the only part that scrolls */}
-        <main className="flex-1 overflow-y-auto scroll-smooth">
+        <main className="flex-1 overflow-y-auto scroll-smooth bg-slate-100 dark:bg-slate-950">
           <div className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
             <Outlet />
           </div>

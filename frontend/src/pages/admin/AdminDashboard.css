@@ -10,6 +10,10 @@
   color: #172b2a;
 }
 
+.dark .admin-dashboard {
+  color: #f1f5f9;
+}
+
 /* Page entrance animation */
 @keyframes dashboardFadeIn {
   from {
@@ -120,6 +124,16 @@
 
   background-size: 200% 100%;
   animation: skeletonLoading 1.5s infinite;
+}
+
+.dark .admin-dashboard .animate-pulse {
+  background: linear-gradient(
+    90deg,
+    #1e293b 25%,
+    #334155 50%,
+    #1e293b 75%
+  );
+  background-size: 200% 100%;
 }
 
 @keyframes skeletonLoading {

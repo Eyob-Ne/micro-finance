@@ -322,7 +322,7 @@ export default function ClientsPage() {
         </div>
         <button
           onClick={() => load()}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-600 hover:text-white"
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-600 hover:text-white dark:border-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
         >
           <Search className="h-4 w-4" /> Search
         </button>
@@ -388,7 +388,7 @@ export default function ClientsPage() {
                               {c.first_name} {c.last_name}
                             </Link>
                           </div>
-                          <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                             <span className="capitalize">{c.gender}</span>
                             <span
                               className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
@@ -397,6 +397,14 @@ export default function ClientsPage() {
                             >
                               {c.is_active ? 'Active' : 'Inactive'}
                             </span>
+                            {c.branch_code && (
+                              <span
+                                className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300"
+                                title={c.branch_name || 'Registration branch'}
+                              >
+                                {c.branch_code}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -457,12 +465,12 @@ export default function ClientsPage() {
                     </td>
 
                     <td className="whitespace-nowrap px-6 py-4 text-right">
-                      <div className="inline-flex gap-1.5 transition lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
+                      <div className="inline-flex gap-1.5">
                         {c.is_active ? (
                           <>
                             <button
                               onClick={() => openEdit(c)}
-                              className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700 transition hover:bg-emerald-600 hover:text-white"
+                              className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700 transition hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
                               title="Edit"
                               aria-label="Edit client"
                             >
@@ -470,7 +478,7 @@ export default function ClientsPage() {
                             </button>
                             <button
                               onClick={() => setConfirmDel(c)}
-                              className="rounded-xl bg-rose-50 p-2.5 text-rose-600 transition hover:bg-rose-600 hover:text-white"
+                              className="rounded-xl bg-rose-50 p-2.5 text-rose-600 transition hover:bg-rose-600 hover:text-white dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-600 dark:hover:text-white"
                               title="Deactivate"
                               aria-label="Deactivate client"
                             >
@@ -480,7 +488,7 @@ export default function ClientsPage() {
                         ) : (
                           <button
                             onClick={() => setConfirmReactivate(c)}
-                            className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700 transition hover:bg-emerald-600 hover:text-white"
+                            className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700 transition hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
                             title="Reactivate client"
                             aria-label="Reactivate client"
                           >

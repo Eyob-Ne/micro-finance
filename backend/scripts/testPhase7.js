@@ -147,29 +147,47 @@ async function run() {
     const loanB = loanBRes.rows[0];
     cleanup.loanIds.push(loanB.id);
 
-    // 1. Branch A Manager cannot access Branch B clients
+    // 1. Branch A Manager CAN find and read Branch B client globally (no duplicate needed)
     const r1 = await req('GET', `/clients/${clientB.id}`, mgrAToken);
-    assert('1. Branch A Manager blocked from Branch B client (403)', r1.status === 403, `got ${r1.status}`);
+    assert('1. Branch A Manager can read Branch B client globally (200)', r1.status === 200 && r1.data?.client?.branch_id === branchB.id, `got ${r1.status}`);
 
-    // 1b. Branch A Manager client list does not include Branch B client (even with ?branch_id=branchB)
-    const r1b = await req('GET', `/clients?branch_id=${branchB.id}&limit=100`, mgrAToken);
+    // 1b. Branch A Manager client search finds Branch B client while preserving original branch_id
+    const r1b = await req('GET', `/clients?search=${encodeURIComponent(clientB.account_number)}&limit=10`, mgrAToken);
     assert(
-      '1b. Branch A Manager cannot spoof ?branch_id=branchB on clients list',
-      r1b.status === 200 && !r1b.data.clients.some((c) => c.id === clientB.id),
-      `status=${r1b.status}, leaked=${r1b.data.clients?.some((c) => c.id === clientB.id)}`
+      '1b. Branch A Manager finds Branch B client via global search (home branch preserved)',
+      r1b.status === 200 && r1b.data.clients.some((c) => c.id === clientB.id && c.branch_id === branchB.id),
+      `status=${r1b.status}`
     );
+
+    // 1c. Branch A Manager CANNOT modify or delete Branch B client (403)
+    const r1c = await req('PUT', `/clients/${clientB.id}`, mgrAToken, { first_name: 'Hacked' });
+    const r1d = await req('DELETE', `/clients/${clientB.id}`, mgrAToken);
+    assert('1c. Branch A Manager blocked from editing Branch B client (403)', r1c.status === 403, `got ${r1c.status}`);
+    assert('1d. Branch A Manager blocked from deleting Branch B client (403)', r1d.status === 403, `got ${r1d.status}`);
 
     // 2. Branch A Manager cannot access Branch B loans
     const r2 = await req('GET', `/loans/${loanB.id}`, mgrAToken);
     assert('2. Branch A Manager blocked from Branch B loan (403)', r2.status === 403, `got ${r2.status}`);
 
-    // 3. Branch A Manager cannot access Branch B savings
-    const r3 = await req('GET', `/savings/client/${clientB.id}`, mgrAToken);
-    assert('3. Branch A Manager blocked from Branch B savings (403)', r3.status === 403, `got ${r3.status}`);
+    // 3. Savings search endpoint works across all branches and returns empty on blank search
+    const r3empty = await req('GET', '/savings/search-clients', mgrAToken);
+    assert('3. Savings search returns empty list when query is blank', r3empty.status === 200 && r3empty.data.clients.length === 0, `got ${r3empty.status}`);
+    const r3search = await req('GET', `/savings/search-clients?search=${encodeURIComponent(clientB.account_number)}`, mgrAToken);
+    assert(
+      '3b. Savings search finds Branch B client by account number',
+      r3search.status === 200 && r3search.data.clients.some((c) => c.id === clientB.id),
+      `got ${r3search.status}`
+    );
+    const r3acct = await req('GET', `/savings/client/${clientB.id}`, mgrAToken);
+    assert('3c. Branch A Manager can view visiting Branch B client savings (200)', r3acct.status === 200, `got ${r3acct.status}`);
 
-    // 3b. Branch A Manager cannot withdraw from Branch B savings account
-    const r3b = await req('POST', '/savings/withdraw', mgrAToken, { account_id: savingsB.id, amount: 100 });
-    assert('3b. Branch A Manager blocked from withdrawing Branch B savings (403)', r3b.status === 403, `got ${r3b.status}`);
+    // 3d. Cross-branch deposit & withdrawal succeed and update balance accurately
+    const r3dep = await req('POST', '/savings/deposit', mgrAToken, { account_id: savingsB.id, amount: 250, payment_method: 'cash' });
+    assert('3d. Cross-branch savings deposit succeeds (200)', r3dep.status === 200 && Number(r3dep.data?.account?.balance) === 1250, `got ${r3dep.status}`);
+    const r3wth = await req('POST', '/savings/withdraw', mgrAToken, { account_id: savingsB.id, amount: 250, payment_method: 'cash' });
+    assert('3e. Cross-branch savings withdrawal succeeds (200)', r3wth.status === 200 && Number(r3wth.data?.account?.balance) === 1000, `got ${r3wth.status}`);
+    const r3over = await req('POST', '/savings/withdraw', mgrAToken, { account_id: savingsB.id, amount: 99999, payment_method: 'cash' });
+    assert('3f. Savings withdrawal rejects insufficient balance (400)', r3over.status === 400, `got ${r3over.status}`);
 
     // 4. Branch A Manager cannot view Branch B employees
     const r4 = await req('GET', `/users?branch_id=${branchB.id}&limit=100`, mgrAToken);
@@ -246,11 +264,13 @@ async function run() {
     );
     if (r11user.data?.user?.id) cleanup.userIds.push(r11user.data.user.id);
 
-    // 12. User assigned to Branch A can access Branch A data only
+    // 12. User assigned to Branch A can read clients globally, but cannot modify Branch B client
     const r12a = await req('GET', `/clients/${clientA.id}`, empAToken);
     const r12b = await req('GET', `/clients/${clientB.id}`, empAToken);
+    const r12c = await req('PUT', `/clients/${clientB.id}`, empAToken, { first_name: 'NoEdit' });
     assert('12. Branch A employee can access Branch A client (200)', r12a.status === 200, `got ${r12a.status}`);
-    assert('12b. Branch A employee blocked from Branch B client (403)', r12b.status === 403, `got ${r12b.status}`);
+    assert('12b. Branch A employee can view Branch B client globally (200)', r12b.status === 200, `got ${r12b.status}`);
+    assert('12c. Branch A employee blocked from modifying Branch B client (403)', r12c.status === 403, `got ${r12c.status}`);
 
     // Unauthenticated check
     const rUnauth = await req('GET', '/clients');
@@ -279,6 +299,7 @@ async function run() {
       await query('DELETE FROM loans WHERE id = $1;', [id]).catch(() => {});
     }
     for (const id of cleanup.clientIds) {
+      await query('DELETE FROM savings_transactions WHERE account_id IN (SELECT id FROM savings_accounts WHERE client_id = $1);', [id]).catch(() => {});
       await query('DELETE FROM savings_accounts WHERE client_id = $1;', [id]).catch(() => {});
       await query('DELETE FROM clients WHERE id = $1;', [id]).catch(() => {});
     }

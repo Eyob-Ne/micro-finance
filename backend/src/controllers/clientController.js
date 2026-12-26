@@ -210,31 +210,31 @@ export const createClient = async (req, res, next) => {
 export const getClients = async (req, res, next) => {
   try {
     if (!requireAssignedBranch(req, res)) return;
-    const { isAdmin, branchId } = getBranchScope(req);
 
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100);
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const offset = req.query.offset !== undefined ? parseInt(req.query.offset, 10) : (page - 1) * limit;
     const search = req.query.search ? req.query.search.trim() : '';
+    const requestedBranchId = req.query.branch_id ? String(req.query.branch_id).trim() : '';
 
     let whereClause = 'WHERE 1=1';
     const params = [];
     let paramIndex = 1;
 
-    if (!isAdmin) {
-      whereClause += ` AND c.branch_id = $${paramIndex++}`;
-      params.push(branchId);
-    } else if (branchId === 'unassigned') {
+    // Client directory is globally searchable across all branches so visiting clients
+    // can be found without duplicates. Optional ?branch_id= filters by home branch.
+    if (requestedBranchId === 'unassigned') {
       whereClause += ` AND c.branch_id IS NULL`;
-    } else if (branchId) {
+    } else if (requestedBranchId) {
       whereClause += ` AND c.branch_id = $${paramIndex++}`;
-      params.push(branchId);
+      params.push(requestedBranchId);
     }
 
     if (search) {
       whereClause += ` AND (
         c.first_name ILIKE $${paramIndex} OR 
         c.last_name ILIKE $${paramIndex} OR 
+        (c.first_name || ' ' || c.last_name) ILIKE $${paramIndex} OR
         c.phone ILIKE $${paramIndex} OR 
         c.national_id ILIKE $${paramIndex} OR
         c.account_number ILIKE $${paramIndex}
@@ -308,7 +308,8 @@ export const getClientById = async (req, res, next) => {
     }
 
     const client = clientRes.rows[0];
-    if (!checkRecordBranchAccess(req, res, client.branch_id, 'client')) return;
+    // Global read access: any authorized staff member across branches may view client details.
+    // Write/delete operations (updateClient, deleteClient, reactivateClient) remain branch-restricted.
 
     // Fetch savings account and active loans in parallel
     const [savingsRes, loansRes] = await Promise.all([

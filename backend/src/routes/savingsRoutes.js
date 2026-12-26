@@ -1,5 +1,6 @@
 import express from 'express';
 import {
+  searchClientsForSavings,
   openAccount,
   deposit,
   withdraw,
@@ -13,6 +14,7 @@ const router = express.Router();
 // Require authenticated session and staff role
 router.use(verifyToken, allowRoles('admin', 'manager', 'loan_officer', 'cashier'));
 
+router.get('/search-clients', searchClientsForSavings);
 router.post('/open', openAccount);
 router.post('/deposit', deposit);
 router.post('/withdraw', withdraw);

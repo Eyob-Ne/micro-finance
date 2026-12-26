@@ -3,6 +3,13 @@
 @tailwind utilities;
 
 @layer base {
+  html.dark,
+  html.dark body,
+  html.dark #root {
+    background-color: #020617;
+    color: #f1f5f9;
+  }
+
   body {
     @apply bg-gray-50 text-gray-900 antialiased transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100;
   }
@@ -14,23 +21,94 @@
   }
 }
 
-/* Global Dark Mode surface overrides for existing light components while keeping print vouchers strictly white */
-.dark .bg-white:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+/* ============================================================================
+   Global Dark Mode surface & typography overrides.
+   Light mode is completely untouched. Printable vouchers stay strictly white.
+   ============================================================================ */
+
+/* Cards, modals, dropdowns, and main light surfaces */
+.dark .bg-white:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-white\/80:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-white\/90:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
   background-color: #0f172a;
 }
 
 .dark .bg-slate-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .bg-slate-50\/80:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-slate-50\/70:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .bg-slate-50\/60:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .bg-slate-50\/50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
-.dark .bg-gray-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+.dark .bg-gray-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-gray-50\/50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
   background-color: #1e293b;
 }
 
-.dark .bg-slate-100:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+.dark .bg-slate-100:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-gray-100:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
   background-color: #1e293b;
 }
 
+.dark .bg-slate-200:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-slate-200\/80:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-gray-200:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  background-color: #334155;
+}
+
+/* Soft tinted tiles / badges / alert panels across dashboards */
+.dark .bg-sky-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-blue-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-cyan-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  background-color: rgba(14, 116, 144, 0.2);
+}
+
+.dark .bg-emerald-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-emerald-50\/60:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-emerald-50\/50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-emerald-50\/40:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-teal-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  background-color: rgba(6, 95, 70, 0.25);
+}
+
+.dark .bg-violet-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-purple-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-indigo-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-indigo-50\/40:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-fuchsia-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  background-color: rgba(91, 33, 182, 0.22);
+}
+
+.dark .bg-amber-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-orange-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  background-color: rgba(146, 64, 14, 0.24);
+}
+
+.dark .bg-rose-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .bg-red-50:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  background-color: rgba(159, 18, 57, 0.25);
+}
+
+/* Pastel alert gradients (e.g. overdue banners) */
+.dark .from-rose-50.to-white:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  background-image: linear-gradient(to right, rgba(159, 18, 57, 0.28), #0f172a);
+}
+
+.dark .from-emerald-50.to-white:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  background-image: linear-gradient(to right, rgba(6, 95, 70, 0.28), #0f172a);
+}
+
+/* Hover surface states */
+.dark .hover\:bg-slate-50:hover,
+.dark .hover\:bg-slate-50\/70:hover,
+.dark .hover\:bg-slate-50\/60:hover,
+.dark .hover\:bg-slate-100:hover,
+.dark .hover\:bg-gray-50:hover,
+.dark .hover\:bg-gray-100:hover,
+.dark .hover\:bg-emerald-50\/40:hover,
+.dark .hover\:bg-indigo-50\/40:hover {
+  background-color: #1e293b;
+}
+
+/* Primary & secondary text */
 .dark .text-slate-900:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .text-slate-950:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .text-gray-900:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
@@ -39,8 +117,9 @@
 
 .dark .text-slate-800:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .text-slate-700:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .text-gray-800:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .text-gray-700:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
-  color: #cbd5e1;
+  color: #e2e8f0;
 }
 
 .dark .text-slate-600:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
@@ -50,24 +129,79 @@
   color: #94a3b8;
 }
 
+/* Dark accent heading text on soft cards */
+.dark .text-emerald-950:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .text-emerald-900:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  color: #6ee7b7;
+}
+
+.dark .text-rose-900:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .text-rose-800:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  color: #fda4af;
+}
+
+.dark .text-indigo-900:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .text-purple-900:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
+  color: #c4b5fd;
+}
+
+/* Borders */
 .dark .border-slate-100:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .border-slate-200:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .border-slate-200\/70:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .border-slate-200\/80:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
+.dark .border-slate-300:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .border-gray-100:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .border-gray-200:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *),
 .dark .border-gray-300:not(#printable-receipt):not(#printable-receipt *):not(#printable-demand-notice):not(#printable-demand-notice *) {
   border-color: #334155;
 }
 
-.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+.dark .border-emerald-100,
+.dark .border-emerald-200,
+.dark .border-sky-100,
+.dark .border-violet-100,
+.dark .border-violet-200,
+.dark .border-indigo-100,
+.dark .border-indigo-200,
+.dark .border-purple-200,
+.dark .border-amber-100,
+.dark .border-rose-100,
+.dark .border-rose-200 {
+  border-color: #334155;
+}
+
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]) {
   border-color: #1e293b;
 }
 
-.dark input:not([type='checkbox']):not([type='radio']),
-.dark select,
-.dark textarea {
+/* Inputs, selects, textareas */
+.dark input:not([type='checkbox']):not([type='radio']):not(#printable-receipt *):not(#printable-demand-notice *),
+.dark select:not(#printable-receipt *):not(#printable-demand-notice *),
+.dark textarea:not(#printable-receipt *):not(#printable-demand-notice *) {
   color-scheme: dark;
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #64748b;
+}
+
+/* Recharts dark mode readability */
+.dark .recharts-cartesian-grid line {
+  stroke: #334155;
+}
+.dark .recharts-text {
+  fill: #94a3b8;
+}
+.dark .recharts-default-tooltip {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
 }
 
 /* Strictly preserve white paper appearance for printable vouchers & demand notices even in dark mode */
